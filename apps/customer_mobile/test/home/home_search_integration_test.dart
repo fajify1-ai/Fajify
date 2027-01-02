@@ -36,6 +36,18 @@ void main() {
           baseUrl: 'https://api.fajify.com',
           client: MockClient((request) async {
             requests.add(request);
+            if (request.url.path == '/api/v1/discovery/offerings') {
+              expect(request.url.queryParameters, {
+                'category': 'event',
+                'limit': '8',
+                'offset': '0',
+              });
+              return http.Response(
+                jsonEncode({'items': [], 'nextOffset': null}),
+                200,
+                headers: {'content-type': 'application/json'},
+              );
+            }
             final offset = request.url.queryParameters['offset'];
             final items = offset == '0'
                 ? [_venueResponse('venue-one', 'Venue One')]
@@ -57,7 +69,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: FajiTheme.light,
-          home: UserHomeScreen(repository: repository),
+          home: UserHomeScreen(repository: repository, demoConfiguration: const DiscoveryDemoConfiguration(requestedEnabled: false)),
         ),
       );
       await tester.pumpAndSettle();
@@ -67,18 +79,21 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(requests, hasLength(2));
+      expect(requests, hasLength(3));
       expect(requests.every((request) => request.method == 'GET'), isTrue);
-      expect(
-        requests.every(
-          (request) => request.url.path == '/api/v1/discovery/venues',
-        ),
-        isTrue,
+      final venueRequests = requests.where(
+        (request) => request.url.path == '/api/v1/discovery/venues',
       );
-      expect(requests.map((request) => request.url.queryParameters['offset']), [
-        '0',
-        '20',
-      ]);
+      final eventRequests = requests.where(
+        (request) => request.url.path == '/api/v1/discovery/offerings',
+      );
+      expect(venueRequests, hasLength(2));
+      expect(eventRequests, hasLength(1));
+      expect(eventRequests.single.url.queryParameters['category'], 'event');
+      expect(
+        venueRequests.map((request) => request.url.queryParameters['offset']),
+        ['0', '20'],
+      );
       expect(find.text('Venue One'), findsOneWidget);
       expect(find.text('Venue Two'), findsOneWidget);
       expect(find.text('Venue One duplicate'), findsNothing);
@@ -89,6 +104,10 @@ void main() {
   testWidgets('Home debounces normalized q and sends only approved criteria', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final repository = _QueuedDiscoveryRepository();
     await tester.pumpWidget(
       MaterialApp(
@@ -142,9 +161,114 @@ void main() {
     repository.complete(2, const []);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('home-category-Restaurant')));
+    await tester.tap(find.byKey(const ValueKey('home-no-results-dismiss')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('home-category-Products')));
     await tester.pump();
-    expect(repository.requests, hasLength(3));
+    expect(repository.requests, hasLength(4));
+    expect(repository.requests.last.toQueryParameters(), {
+      'q': 'Dinner near me',
+      'location': 'Victoria Island',
+      'category': 'product',
+    });
+    repository.complete(3, const []);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('home-no-results-notice')), findsOneWidget);
+  });
+
+  testWidgets('no-match message appears once for current search, not for old results or network errors', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = _QueuedDiscoveryRepository();
+    await tester.pumpWidget(MaterialApp(
+      theme: FajiTheme.light,
+      home: UserHomeScreen(repository: repository, demoConfiguration: const DiscoveryDemoConfiguration(requestedEnabled: false)),
+    ));
+    repository.complete(0, [_realVenue('Existing restaurant')]);
+    await tester.pumpAndSettle();
+    final search = find.byKey(const ValueKey('home-search-field'));
+    final notice = find.byKey(const ValueKey('home-no-results-notice'));
+    await tester.enterText(search, 'Unavailable Restaurant');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(notice, findsNothing);
+    repository.complete(1, []);
+    await tester.pumpAndSettle();
+    expect(notice, findsOneWidget);
+    expect(find.text('No matching places found'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('home-no-results-search-again')));
+    await tester.pump();
+    expect(tester.widget<TextField>(search).focusNode!.hasFocus, isTrue);
+    await tester.enterText(search, 'Different Restaurant');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(notice, findsNothing);
+    repository.fail(2, const ApiFailure(ApiFailureKind.network, message: 'offline'));
+    await tester.pumpAndSettle();
+    expect(notice, findsNothing);
+    await tester.enterText(search, 'Existing restaurant');
+    await tester.pump(const Duration(milliseconds: 300));
+    repository.complete(3, [_realVenue('Existing restaurant')]);
+    await tester.pumpAndSettle();
+    expect(notice, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('live rating filter uses verified reviews without a new backend query', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = _QueuedDiscoveryRepository();
+    await tester.pumpWidget(MaterialApp(
+      theme: FajiTheme.light,
+      home: UserHomeScreen(repository: repository, demoConfiguration: const DiscoveryDemoConfiguration(requestedEnabled: false)),
+    ));
+    repository.complete(0, [
+      _venue('Rated 4.2'),
+      _venue('Rated 4.8', rating: '4.8'),
+      _venue('Unverified 5', rating: '5', reviewCount: 0),
+    ]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('home-filter-open')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('4.5+'));
+    await tester.tap(find.text('4.5+'));
+    await tester.ensureVisible(find.byKey(const ValueKey('home-filter-apply')));
+    await tester.tap(find.byKey(const ValueKey('home-filter-apply')));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byKey(const ValueKey('customer-home-scroll')), const Offset(0, -450));
+    await tester.pumpAndSettle();
+    expect(find.text('Rated 4.8'), findsOneWidget);
+    expect(find.text('Rated 4.2'), findsNothing);
+    expect(find.text('Unverified 5'), findsNothing);
+    expect(repository.requests, hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Figma search and category combine and reset without live lookups', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = _QueuedDiscoveryRepository();
+    await tester.pumpWidget(MaterialApp(
+      theme: FajiTheme.light,
+      home: UserHomeScreen(repository: repository, demoConfiguration: const DiscoveryDemoConfiguration(requestedEnabled: true, requestedFigmaHomeReview: true)),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('home-category-Restaurant')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('home-search-field')), 'Landmark');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('home-no-results-notice')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('home-no-results-clear')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('home-no-results-notice')), findsNothing);
+    expect(tester.widget<TextField>(find.byKey(const ValueKey('home-search-field'))).controller!.text, isEmpty);
+    expect(repository.requests, isEmpty);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(
@@ -159,7 +283,7 @@ void main() {
           controller: auth,
           child: MaterialApp(
             theme: FajiTheme.light,
-            home: UserHomeScreen(repository: discovery),
+            home: UserHomeScreen(repository: discovery, demoConfiguration: const DiscoveryDemoConfiguration(requestedEnabled: false)),
             onGenerateRoute: (settings) {
               if (settings.name != CustomerDestination.venueDetail ||
                   !CustomerDestination.validateArguments(
@@ -348,7 +472,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text('A welcoming atmosphere and a memorable meal.'),
-        findsOneWidget,
+        findsNothing,
       );
       expect(discovery.detailRequests, isEmpty);
       expect(discovery.reviewRequests, isEmpty);
@@ -469,6 +593,11 @@ void main() {
       const Offset(0, 900),
     );
     await tester.pumpAndSettle();
+    final dismissNotice = find.byKey(const ValueKey('home-no-results-dismiss'));
+    if (dismissNotice.evaluate().isNotEmpty) {
+      await tester.tap(dismissNotice);
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.byKey(const ValueKey('home-category-Beach')));
     await tester.pumpAndSettle();
     expect(repository.requests, hasLength(2));
@@ -590,6 +719,11 @@ void main() {
         const Offset(0, 900),
       );
       await tester.pumpAndSettle();
+      final dismiss = find.byKey(const ValueKey('home-no-results-dismiss'));
+      if (dismiss.evaluate().isNotEmpty) {
+        await tester.tap(dismiss);
+        await tester.pumpAndSettle();
+      }
       final beachChip = find.descendant(
         of: find.byKey(const ValueKey('home-category-Beach')),
         matching: find.text('Beach'),
@@ -716,7 +850,8 @@ void main() {
     );
     failedRepository.fail(0, Exception('fixture transport failure'));
     await tester.pumpAndSettle();
-    expect(find.byType(PromoBannerCarousel), findsNothing);
+    expect(find.byKey(const ValueKey('home-promotions-unavailable')), findsOneWidget);
+    expect(find.text('LIMITED SPOTS TONIGHT'), findsNothing);
     expect(find.byType(WhatsOnSection), findsNothing);
     await tester.drag(
       find.byKey(const ValueKey('customer-home-scroll')),
@@ -738,7 +873,7 @@ void main() {
         controller: auth,
         child: MaterialApp(
           theme: FajiTheme.light,
-          home: UserHomeScreen(repository: discovery),
+          home: UserHomeScreen(repository: discovery, demoConfiguration: const DiscoveryDemoConfiguration(requestedEnabled: false)),
         ),
       ),
     );
@@ -790,7 +925,7 @@ AuthSession _session(String subject) => AuthSession(
   customerAccess: true,
 );
 
-VenueSummary _venue(String name) => VenueSummary(
+VenueSummary _venue(String name, {String rating = '4.2', int reviewCount = 3}) => VenueSummary(
   id: name,
   businessId: 'business-$name',
   businessName: name,
@@ -803,8 +938,8 @@ VenueSummary _venue(String name) => VenueSummary(
   latitude: null,
   longitude: null,
   distanceKm: null,
-  rating: '4.2',
-  reviewCount: 3,
+  rating: rating,
+  reviewCount: reviewCount,
 );
 
 VenueSummary _realVenue(String name) => VenueSummary(

@@ -125,8 +125,11 @@ void main() {
   testWidgets(
     'valid email is normalized, password preserved, role gates access',
     (tester) async {
-      final repo = FakeAuthRepository()..session = customerSession();
+      // Start signed out, then make the fake sign-in return a valid session.
+      // A pre-restored session would race startup routing and bypass the form.
+      final repo = FakeAuthRepository();
       final (_, controller) = await openLogin(tester, repository: repo);
+      repo.session = customerSession();
       await tester.enterText(
         find.byType(TextFormField).first,
         ' User@Example.com ',
@@ -163,21 +166,46 @@ void main() {
     await controller.signOut();
   });
 
-  testWidgets('deferred MFA challenge is not submitted', (tester) async {
-    final repo = _MfaRepository()..session = customerSession();
+  testWidgets('server-requested TOTP completes optional MFA before access', (
+    tester,
+  ) async {
+    final repo = _MfaRepository();
     final (_, controller) = await openLogin(tester, repository: repo);
+    repo.session = customerSession();
     await tester.enterText(find.byType(TextFormField).first, 'a@example.com');
     await tester.enterText(find.byType(TextFormField).last, 'password');
     await tester.tap(find.text('Sign In').last);
     await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Second factor'), findsOneWidget);
+    expect(controller.canAccessCustomer, isFalse);
+    expect(find.byType(UserHomeScreen), findsNothing);
+    await tester.enterText(find.byType(TextField).last, '123456');
+    await tester.tap(find.text('Verify'));
     await tester.pumpAndSettle();
-    expect(find.text('Second factor'), findsNothing);
-    expect(repo.verifiedCode, isNull);
+    expect(repo.verifiedCode, '123456');
+    expect(repo.usedBackup, isFalse);
+    expect(controller.canAccessCustomer, isTrue);
+    expect(find.byType(UserHomeScreen), findsOneWidget);
+    await controller.signOut();
+  });
+
+  testWidgets('dismissing MFA discards the challenge without entering home', (
+    tester,
+  ) async {
+    final repo = _MfaRepository();
+    final (_, controller) = await openLogin(tester, repository: repo);
+    repo.session = customerSession();
+    await tester.enterText(find.byType(TextFormField).first, 'a@example.com');
+    await tester.enterText(find.byType(TextFormField).last, 'password');
+    await tester.tap(find.text('Sign In').last);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
     expect(repo.challengePending, isFalse);
-    expect(
-      find.textContaining('Multi-factor sign-in is temporarily unavailable'),
-      findsOneWidget,
-    );
+    expect(repo.verifiedCode, isNull);
+    expect(controller.canAccessCustomer, isFalse);
     expect(find.byType(UserHomeScreen), findsNothing);
     await controller.signOut();
   });

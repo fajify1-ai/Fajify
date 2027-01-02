@@ -3,6 +3,11 @@ import 'package:flutter/services.dart';
 
 import '../../../../core/theme/faji_colors.dart';
 import '../../../customer_activity_screens.dart';
+import '../../../customer_app_services.dart';
+import '../../../profile/presentation/customer_live_account_screens.dart';
+import '../../../rides/customer_ride_screen.dart';
+import '../../../rides/customer_rides_repository.dart';
+import '../../../events/customer_hosted_events_screens.dart';
 import '../../../auth/presentation/customer_auth_navigation.dart';
 import '../../data/models/discovery_presentations.dart';
 import '../../data/models/whats_on_item.dart';
@@ -16,6 +21,22 @@ import '../../../wishlist/data/models/wishlist_item.dart';
 
 class CustomerMySpaceScreen extends StatelessWidget {
   const CustomerMySpaceScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final services = CustomerServicesScope.maybeOf(context);
+    if (services != null) {
+      return CustomerHostedEventsScreen(controller: services.hostedEvents);
+    }
+    if (!DiscoveryDemoConfiguration.development.isEnabled) {
+      return const Scaffold(body: Center(child: Text('My Space is unavailable until your account is connected.')));
+    }
+    return const _CustomerDemoMySpaceScreen();
+  }
+}
+
+class _CustomerDemoMySpaceScreen extends StatelessWidget {
+  const _CustomerDemoMySpaceScreen();
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -191,8 +212,12 @@ class _SpaceStat extends StatelessWidget {
 class CustomerCreateEventScreen extends StatelessWidget {
   const CustomerCreateEventScreen({super.key});
   @override
-  Widget build(BuildContext context) =>
-      DiscoveryDemoConfiguration.development.isEnabled
+  Widget build(BuildContext context) {
+    final services = CustomerServicesScope.maybeOf(context);
+    if (services != null) {
+      return CustomerHostedEventForm(controller: services.hostedEvents);
+    }
+    return DiscoveryDemoConfiguration.development.isEnabled
       ? ReservationScreen(
           heading: 'Plan a\nHangout',
           continueLabel: 'Continue to Checkout - ₦ 40,000  »',
@@ -228,6 +253,7 @@ class CustomerCreateEventScreen extends StatelessWidget {
       : const Scaffold(
           body: Center(child: Text('Event planning preview is disabled.')),
         );
+  }
 }
 
 class CustomerDemoEventsScreen extends StatelessWidget {
@@ -915,18 +941,26 @@ class NotificationsPrototypeScreen extends StatelessWidget {
 }
 
 class OffersPrototypeScreen extends StatelessWidget {
-  const OffersPrototypeScreen({super.key});
+  const OffersPrototypeScreen({
+    super.key,
+    this.demoConfiguration = DiscoveryDemoConfiguration.development,
+  });
+
+  final DiscoveryDemoConfiguration demoConfiguration;
+
   @override
-  Widget build(BuildContext context) => const CustomerPromotionsScreen();
+  Widget build(BuildContext context) =>
+      CustomerPromotionsScreen(demoConfiguration: demoConfiguration);
 }
 
 class InviteFriendsPrototypeScreen extends StatelessWidget {
   const InviteFriendsPrototypeScreen({super.key});
   @override
   Widget build(BuildContext context) =>
+      CustomerServicesScope.maybeOf(context) == null &&
       DiscoveryDemoConfiguration.development.isEnabled
       ? _InvitePage()
-      : const _Unavailable(title: 'Referrals are unavailable');
+      : const CustomerLiveInviteFriendsScreen();
 }
 
 class HelpPrototypeScreen extends StatelessWidget {
@@ -935,155 +969,14 @@ class HelpPrototypeScreen extends StatelessWidget {
   Widget build(BuildContext context) => const CustomerSupportScreen();
 }
 
-class SettingsPrototypeScreen extends StatefulWidget {
-  const SettingsPrototypeScreen({super.key});
+class SettingsPrototypeScreen extends StatelessWidget {
+  const SettingsPrototypeScreen({
+    super.key,
+    this.demoConfiguration = DiscoveryDemoConfiguration.development,
+  });
+  final DiscoveryDemoConfiguration demoConfiguration;
   @override
-  State<SettingsPrototypeScreen> createState() =>
-      _SettingsPrototypeScreenState();
-}
-
-class _SettingsPrototypeScreenState extends State<SettingsPrototypeScreen> {
-  bool push = true;
-  bool email = false;
-  bool location = true;
-  String language = 'English';
-  String currency = 'NGN ₦';
-  String appearance = 'System';
-
-  Future<void> _pick(
-    String title,
-    List<String> options,
-    String current,
-    ValueChanged<String> select,
-  ) async {
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * .75,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                for (final option in options)
-                  ListTile(
-                    title: Text(option),
-                    trailing: option == current
-                        ? const Icon(Icons.check, color: FajiColors.primary)
-                        : null,
-                    onTap: () => Navigator.pop(context, option),
-                  ),
-                const SizedBox(height: 12),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    if (choice != null) select(choice);
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      DiscoveryDemoConfiguration.development.isEnabled
-      ? Scaffold(
-          backgroundColor: FajiColors.background,
-          appBar: AppBar(
-            title: const Text('Settings'),
-            backgroundColor: FajiColors.background,
-          ),
-          body: ListView(
-            padding: const EdgeInsets.all(18),
-            children: [
-              const _SectionTitle('Preferences'),
-              SwitchListTile(
-                title: const Text('Push notifications'),
-                value: push,
-                onChanged: (value) => setState(() => push = value),
-              ),
-              SwitchListTile(
-                title: const Text('Email updates'),
-                value: email,
-                onChanged: (value) => setState(() => email = value),
-              ),
-              SwitchListTile(
-                title: const Text('Location Services'),
-                value: location,
-                onChanged: (value) => setState(() => location = value),
-              ),
-              const _SectionTitle('App'),
-              ListTile(
-                leading: Icon(Icons.language),
-                title: Text('Language'),
-                trailing: Text(language),
-                onTap: () => _pick(
-                  'Language',
-                  const [
-                    'English',
-                    'Yoruba',
-                    'Igbo',
-                    'Hausa',
-                    'Pidgin',
-                    'French',
-                  ],
-                  language,
-                  (value) => setState(() => language = value),
-                ),
-              ),
-              ListTile(
-                leading: Icon(Icons.payments_outlined),
-                title: Text('Currency'),
-                trailing: Text(currency),
-                onTap: () => _pick(
-                  'Currency',
-                  const [
-                    'NGN ₦',
-                    'USD \$',
-                    'GBP £',
-                    'EUR €',
-                    'GHS ₵',
-                    'KES KSh',
-                  ],
-                  currency,
-                  (value) => setState(() => currency = value),
-                ),
-              ),
-              ListTile(
-                leading: Icon(Icons.palette_outlined),
-                title: const Text('Theme'),
-                trailing: Text(appearance),
-                onTap: () => _pick(
-                  'Theme',
-                  const ['Light', 'Dark', 'System'],
-                  appearance,
-                  (value) => setState(() => appearance = value),
-                ),
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'Preferences are stored for this preview session only.',
-                style: TextStyle(color: FajiColors.textSecondary, fontSize: 12),
-              ),
-            ],
-          ),
-        )
-      : const _Unavailable(title: 'Account preferences');
+  Widget build(BuildContext context) => CustomerLiveSettingsScreen(demoConfiguration: demoConfiguration);
 }
 
 class TransportationPrototypeScreen extends StatelessWidget {
@@ -1093,8 +986,22 @@ class TransportationPrototypeScreen extends StatelessWidget {
   });
   final DiscoveryDemoConfiguration demoConfiguration;
   @override
-  Widget build(BuildContext context) =>
-      _TransportationDemo(demoConfiguration: demoConfiguration);
+  Widget build(BuildContext context) {
+    final services = CustomerServicesScope.maybeOf(context);
+    if (services != null) {
+      return AnimatedBuilder(animation: services.orders, builder: (context, _) {
+        final subject = services.subject;
+        if (subject == null) {
+          return const _Unavailable(title: 'Transportation');
+        }
+        return CustomerRideScreen(key: ValueKey(subject),
+          repository: CustomerRidesRepository(services.api),
+          subject: subject, currentSubject: () => services.subject,
+          accountChanges: services.orders);
+      });
+    }
+    return _TransportationDemo(demoConfiguration: demoConfiguration);
+  }
 }
 
 class _TransportationDemo extends StatefulWidget {
@@ -1445,7 +1352,10 @@ class _TransportationDemoState extends State<_TransportationDemo> {
 class RideOnboardingPrototypeScreen extends StatelessWidget {
   const RideOnboardingPrototypeScreen({super.key});
   @override
-  Widget build(BuildContext context) => const _RideOnboardingDemo();
+  Widget build(BuildContext context) =>
+      CustomerServicesScope.maybeOf(context) != null
+        ? const _Unavailable(title: 'Driver onboarding uses the separate Ride role')
+        : const _RideOnboardingDemo();
 }
 
 class _RideOnboardingDemo extends StatefulWidget {
@@ -1621,7 +1531,10 @@ class _RideOnboardingDemoState extends State<_RideOnboardingDemo> {
 class FajiRidePrototypeScreen extends StatelessWidget {
   const FajiRidePrototypeScreen({super.key});
   @override
-  Widget build(BuildContext context) => const _FajiRideDashboard();
+  Widget build(BuildContext context) =>
+      CustomerServicesScope.maybeOf(context) != null
+        ? const _Unavailable(title: 'Driver dashboard uses the separate Ride role')
+        : const _FajiRideDashboard();
 }
 
 class _FajiRideDashboard extends StatefulWidget {
@@ -2164,18 +2077,6 @@ class _UnavailableInline extends StatelessWidget {
   );
 }
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text);
-  final String text;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 20, bottom: 8),
-    child: Text(
-      text,
-      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
-    ),
-  );
-}
 
 class _CircleButton extends StatelessWidget {
   const _CircleButton({required this.icon, required this.onTap});

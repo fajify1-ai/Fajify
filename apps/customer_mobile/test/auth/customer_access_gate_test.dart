@@ -4,6 +4,9 @@ import 'package:faji_app/features/auth/application/auth_controller.dart';
 import 'package:faji_app/features/auth/domain/auth_session.dart';
 import 'package:faji_app/features/auth/presentation/customer_access_gate.dart';
 import 'package:faji_app/main.dart';
+import 'package:faji_app/features/auth/presentation/customer_auth_navigation.dart';
+import 'package:faji_app/features/commerce/presentation/screens/checkout_screen.dart';
+import 'package:faji_app/features/home/data/development_discovery_placeholders.dart';
 
 import 'fake_auth_repository.dart';
 
@@ -144,6 +147,47 @@ void main() {
     expect(find.byKey(const ValueKey('home-search-field')), findsOneWidget);
     expect(navigatorKey.currentState!.canPop(), isFalse);
     await tester.pump(const Duration(seconds: 11));
+  });
+
+  testWidgets('authorized checkout preview preserves selected booking details', (
+    tester,
+  ) async {
+    final repository = FakeAuthRepository()
+      ..session = AuthSession(
+        subject: 'checkout-customer',
+        provider: IdentityProvider.betterAuth,
+        expiresAt: DateTime.now().add(const Duration(hours: 1)),
+        emailVerified: true,
+        customerAccess: true,
+      );
+    final controller = AuthController(repository);
+    addTearDown(controller.dispose);
+    addTearDown(repository.changes.close);
+    final date = DateTime(2027, 1, 8);
+    await tester.pumpWidget(FajiApp(authController: controller));
+    await tester.pumpAndSettle();
+    navigatorKey.currentState!.pushNamed(
+      CustomerDestination.checkout,
+      arguments: CustomerCheckoutPreviewArguments(
+        totalNaira: 47000,
+        bookingDate: date,
+        bookingTime: '07:30 PM',
+        guests: 4,
+      ),
+    );
+    await tester.pumpAndSettle();
+    if (DiscoveryDemoConfiguration.development.isEnabled) {
+      final checkout = tester.widget<CheckoutScreen>(find.byType(CheckoutScreen));
+      expect(checkout.totalNaira, 47000);
+      expect(checkout.bookingDate, date);
+      expect(checkout.bookingTime, '07:30 PM');
+      expect(checkout.guests, 4);
+    } else {
+      expect(find.byType(CheckoutScreen), findsNothing);
+    }
+    await controller.signOut();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('logout clears directly pushed customer pages from the stack', (

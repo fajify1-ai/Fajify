@@ -53,30 +53,34 @@ class _FajiMarkPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Exact source vector from Figma Make's 208 x 334 viewBox.
+    canvas.save();
+    canvas.scale(size.width / 208, size.height / 334);
     final stroke = Paint()
       ..color = FajiColors.primary
       ..style = PaintingStyle.stroke
-      ..strokeWidth = size.width * .19
+      ..strokeWidth = 26
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final mark = Path()
-      ..moveTo(size.width * .72, size.height * .1)
-      ..cubicTo(
-        size.width * .35,
-        size.height * .05,
-        size.width * .12,
-        size.height * .31,
-        size.width * .28,
-        size.height * .88,
-      )
-      ..moveTo(size.width * .2, size.height * .47)
-      ..lineTo(size.width * .72, size.height * .42);
+      ..moveTo(26, 232)
+      ..lineTo(26, 112)
+      ..cubicTo(26, 50, 64, 22, 110, 22)
+      ..cubicTo(156, 22, 190, 50, 192, 98)
+      ..moveTo(26, 134)
+      ..lineTo(112, 134)
+      ..moveTo(26, 190)
+      ..lineTo(178, 190)
+      ..lineTo(178, 252)
+      ..cubicTo(178, 296, 150, 318, 116, 318)
+      ..cubicTo(92, 318, 78, 304, 74, 282);
     canvas.drawPath(mark, stroke);
     canvas.drawCircle(
-      Offset(size.width * .81, size.height * .18),
-      size.width * .09,
+      const Offset(26, 292),
+      19,
       Paint()..color = FajiColors.primary,
     );
+    canvas.restore();
   }
 
   @override

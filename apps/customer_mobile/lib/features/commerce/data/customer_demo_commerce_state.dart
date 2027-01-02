@@ -148,6 +148,19 @@ class CustomerDemoCommerceState extends ChangeNotifier {
   static final instance = CustomerDemoCommerceState._();
 
   final Map<String, int> _quantities = {};
+  bool _deliveryOfferActive = false;
+  bool get deliveryOfferActive => _deliveryOfferActive;
+  void activateDeliveryOffer() {
+    if (_demoEnabled &&
+        _accountSubject != null &&
+        DiscoveryDemoConfiguration.development.isFigmaHomeReview) {
+      _deliveryOfferActive = true;
+      notifyListeners();
+    }
+  }
+
+  final List<NokReviewOrder> _nokOrders = [];
+  List<NokReviewOrder> get nokOrders => List.unmodifiable(_nokOrders);
   String? _accountSubject;
   bool _demoEnabled = DiscoveryDemoConfiguration.development.isEnabled;
   final List<CustomerDemoReservation> _reservations = [];
@@ -166,7 +179,9 @@ class CustomerDemoCommerceState extends ChangeNotifier {
     final generation = ++_accountGeneration;
     _accountSubject = subject;
     _quantities.clear();
+    _deliveryOfferActive = false;
     _reservations.clear();
+    _nokOrders.clear();
     _reservationSequence = 0;
     if (_demoEnabled && subject != null) {
       _restoreWork = _restoreReservations(subject, generation);
@@ -250,6 +265,9 @@ class CustomerDemoCommerceState extends ChangeNotifier {
     required String time,
     required int guests,
     required String location,
+    int? totalNaira,
+    String? rideSummary,
+    Map<String, int> menuQuantities = const {},
   }) {
     if (!_demoEnabled || _accountSubject == null) {
       return false;
@@ -257,12 +275,15 @@ class CustomerDemoCommerceState extends ChangeNotifier {
     _reservations.insert(
       0,
       CustomerDemoReservation(
-        id: 'demo-reservation-${++_reservationSequence}',
+        id: 'demo-reservation-${DateTime.now().microsecondsSinceEpoch}-${++_reservationSequence}',
         title: title,
         date: date,
         time: time,
         guests: guests,
         location: location,
+        totalNaira: totalNaira,
+        rideSummary: rideSummary,
+        menuQuantities: Map.unmodifiable(menuQuantities),
       ),
     );
     _writeWork = _persistReservations(
@@ -292,7 +313,88 @@ class CustomerDemoCommerceState extends ChangeNotifier {
       if ((_quantities[item.id] ?? 0) > 0)
         CustomerDemoCartLine(item: item, quantity: _quantities[item.id]!),
   ];
-  int get itemCount => _quantities.values.fold(0, (sum, count) => sum + count);
+  // NOK menu cart is separate from the delivery fixtures and scoped to the
+  // currently bound review account. Neither cart submits to commerce APIs.
+  List<CustomerDemoCartLine> get nokLines => diningLines(sky: false);
+  List<CustomerDemoCartLine> get skyLines => diningLines(sky: true);
+  List<CustomerDemoCartLine> get shiroLines =>
+      diningLines(sky: false, shiro: true);
+  List<CustomerDemoCartLine> get hardRockLines =>
+      diningLines(sky: false, hardRock: true);
+  List<CustomerDemoCartLine> diningLines({
+    required bool sky,
+    bool shiro = false,
+    bool hardRock = false,
+  }) => [
+    if (_demoEnabled && _accountSubject != null)
+      for (final item in DiscoveryDemoPlaceholders.offerings.where(
+        (o) =>
+            o.summary.branchId ==
+            (sky
+                ? 'demo-venue-sky-bar'
+                : shiro
+                ? 'demo-venue-shiro-lagos'
+                : hardRock
+                ? 'demo-venue-hard-rock-cafe'
+                : 'demo-venue-nok-by-alara'),
+      ))
+        if (quantityFor(item.summary.id) > 0)
+          CustomerDemoCartLine(
+            item: CustomerDemoMenuItem(
+              id: item.summary.id,
+              name: item.summary.name,
+              description: item.summary.description ?? '',
+              tag: item.demoTag ?? '',
+              tagColor: item.demoTagColor ?? 0xfffa3f38,
+              priceNaira: int.parse(item.summary.priceMinor) ~/ 100,
+              rating: item.demoRating ?? '',
+              reviewCount: item.demoReviewCount ?? '',
+              imageAsset: item.detail.media.firstOrNull?.assetPath ?? '',
+              category: item.menuCategory ?? '',
+            ),
+            quantity: quantityFor(item.summary.id),
+          ),
+  ];
+  bool recordNokOrder(NokReviewOrder order) {
+    if (!_demoEnabled ||
+        _accountSubject == null ||
+        !DiscoveryDemoConfiguration.development.isFigmaHomeReview) {
+      return false;
+    }
+    _nokOrders.insert(0, order);
+    if (order.delivery) {
+      clearVenue(CustomerDemoDeliveryMenu.venueId);
+    } else {
+      clearDiningCart(
+        sky: order.sky,
+        shiro: order.shiro,
+        hardRock: order.hardRock,
+      );
+    }
+    return true;
+  }
+
+  void clearNokCart() => clearDiningCart(sky: false);
+  void clearDiningCart({
+    required bool sky,
+    bool shiro = false,
+    bool hardRock = false,
+  }) {
+    _quantities.removeWhere(
+      (id, _) => id.startsWith(
+        sky
+            ? 'demo-offering-sky-'
+            : shiro
+            ? 'demo-offering-shiro-'
+            : hardRock
+            ? 'demo-offering-hardrock-'
+            : 'demo-offering-nok-',
+      ),
+    );
+    notifyListeners();
+  }
+
+  int get itemCount => lines.fold(0, (sum, line) => sum + line.quantity);
   int get subtotalNaira => lines.fold(0, (sum, line) => sum + line.totalNaira);
 
   int quantityFor(String id) => _quantities[id] ?? 0;
@@ -319,14 +421,23 @@ class CustomerDemoCommerceState extends ChangeNotifier {
 
   void clearVenue(String venueId) {
     if (venueId != CustomerDemoDeliveryMenu.venueId) return;
-    _quantities.clear();
+    _deliveryOfferActive = false;
+    _quantities.removeWhere(
+      (id, _) =>
+          !id.startsWith('demo-offering-nok-') &&
+          !id.startsWith('demo-offering-sky-') &&
+          !id.startsWith('demo-offering-shiro-') &&
+          !id.startsWith('demo-offering-hardrock-'),
+    );
     notifyListeners();
   }
 
   void clear() {
     _accountGeneration++;
     _quantities.clear();
+    _deliveryOfferActive = false;
     _reservations.clear();
+    _nokOrders.clear();
     _accountSubject = null;
     _demoEnabled = false;
     _restoreWork = Future<void>.value();
@@ -345,6 +456,9 @@ class CustomerDemoReservation {
     required this.guests,
     required this.location,
     this.status = 'upcoming',
+    this.totalNaira,
+    this.rideSummary,
+    this.menuQuantities = const {},
   });
   final String id;
   final String title;
@@ -353,6 +467,9 @@ class CustomerDemoReservation {
   final int guests;
   final String location;
   final String status;
+  final int? totalNaira;
+  final String? rideSummary;
+  final Map<String, int> menuQuantities;
 
   CustomerDemoReservation copyWith({String? status}) => CustomerDemoReservation(
     id: id,
@@ -362,6 +479,9 @@ class CustomerDemoReservation {
     guests: guests,
     location: location,
     status: status ?? this.status,
+    totalNaira: totalNaira,
+    rideSummary: rideSummary,
+    menuQuantities: menuQuantities,
   );
 
   Map<String, Object?> toJson() => {
@@ -372,6 +492,9 @@ class CustomerDemoReservation {
     'guests': guests,
     'location': location,
     'status': status,
+    'totalNaira': totalNaira,
+    'rideSummary': rideSummary,
+    if (menuQuantities.isNotEmpty) 'menuQuantities': menuQuantities,
   };
 
   factory CustomerDemoReservation.fromJson(Map<String, Object?> json) =>
@@ -383,5 +506,38 @@ class CustomerDemoReservation {
         guests: json['guests'] as int,
         location: json['location'] as String,
         status: json['status'] as String? ?? 'upcoming',
+        totalNaira: json['totalNaira'] as int?,
+        rideSummary: json['rideSummary'] as String?,
+        menuQuantities: Map<String, int>.from(
+          (json['menuQuantities'] as Map?) ?? const {},
+        ),
       );
+}
+
+@immutable
+class NokReviewOrder {
+  const NokReviewOrder({
+    required this.lines,
+    required this.totalNaira,
+    this.sky = false,
+    this.shiro = false,
+    this.hardRock = false,
+    this.delivery = false,
+  });
+  final bool sky;
+  final bool shiro;
+  final bool hardRock;
+  final bool delivery;
+  String get merchantName => delivery
+      ? "Domino's Pizza"
+      : sky
+      ? 'Sky Bar Lagos'
+      : shiro
+      ? 'Shiro Lagos'
+      : hardRock
+      ? 'Hard Rock Cafe'
+      : 'Nok by Alara';
+  final List<CustomerDemoCartLine> lines;
+  final int totalNaira;
+  int get count => lines.fold(0, (sum, line) => sum + line.quantity);
 }

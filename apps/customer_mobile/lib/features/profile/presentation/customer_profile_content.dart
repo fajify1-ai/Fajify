@@ -1,4 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../../activity/customer_activity_hub.dart';
+
+import '../../customer_app_services.dart';
+import '../application/customer_avatar_store.dart';
+import 'customer_avatar.dart';
+import 'customer_activity_summary_strip.dart';
+import '../../events/customer_hosted_events_screens.dart';
+import 'customer_reviews_screen.dart';
 
 import '../../../core/theme/faji_colors.dart';
 import '../../../core/theme/faji_tokens.dart';
@@ -11,6 +21,8 @@ import '../domain/customer_profile.dart';
 class CustomerProfileContent extends StatefulWidget {
   const CustomerProfileContent({
     super.key,
+    this.onBookings,
+    this.onRide,
     this.onTickets,
     this.onOrders,
     this.onSavedPlans,
@@ -20,8 +32,11 @@ class CustomerProfileContent extends StatefulWidget {
     this.onHelp,
     this.onSettings,
     this.onMySpace,
+    this.personalInformationOnly = false,
   });
 
+  final VoidCallback? onBookings;
+  final VoidCallback? onRide;
   final VoidCallback? onTickets;
   final VoidCallback? onOrders;
   final VoidCallback? onSavedPlans;
@@ -31,6 +46,7 @@ class CustomerProfileContent extends StatefulWidget {
   final VoidCallback? onHelp;
   final VoidCallback? onSettings;
   final VoidCallback? onMySpace;
+  final bool personalInformationOnly;
 
   @override
   State<CustomerProfileContent> createState() => _CustomerProfileContentState();
@@ -66,36 +82,68 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
     builder: (context, _) {
       final controller = _profile;
       final profile = controller?.profile;
-      return SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 150),
-          children: [
-            _profileCard(profile, controller, onSettings: widget.onSettings),
-            const SizedBox(height: 20),
-            if (controller?.status == CustomerProfileStatus.loading)
-              const _ProfileLoading()
-            else if (controller?.status == CustomerProfileStatus.failure)
-              _ProfileFailure(
-                message: controller?.errorMessage ?? 'Profile is unavailable.',
-                onRetry: controller?.load,
-              )
-            else if (profile != null) ...[
-              _AccountInformation(profile: profile),
-              const SizedBox(height: 20),
-            ],
-            _menuCard(context),
-            const SizedBox(height: 16),
-            const Padding(
-              padding: EdgeInsets.only(left: 2, bottom: 9),
-              child: Text(
-                'Legal & privacy',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      final surface = dark ? FajiColors.darkSurface : FajiColors.surface;
+      final border = dark ? FajiColors.darkBorder : const Color(0xFFE8E8E8);
+      return ColoredBox(
+        color: dark ? FajiColors.darkBackground : FajiColors.background,
+        child: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: 150),
+            children: [
+              Container(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+                decoration: BoxDecoration(
+                  color: surface,
+                  border: Border(bottom: BorderSide(color: border)),
+                ),
+                child: Column(
+                  children: [
+                    _profileCard(
+                      profile,
+                      controller,
+                      onSettings: widget.onSettings,
+                    ),
+                    if (profile != null && !widget.personalInformationOnly) ...[
+                      const SizedBox(height: 24),
+                      _activityStrip(),
+                    ],
+                  ],
+                ),
               ),
-            ),
-            const LegalLinksCard(),
-            const SizedBox(height: 16),
-            _logoutCard(context),
-          ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                child: Column(
+                  children: [
+                    if (controller?.status == CustomerProfileStatus.loading)
+                      const _ProfileLoading()
+                    else if (controller?.status ==
+                        CustomerProfileStatus.failure)
+                      _ProfileFailure(
+                        message:
+                            controller?.errorMessage ??
+                            'Profile is unavailable.',
+                        onRetry: controller?.load,
+                      ),
+                    if (controller?.status != CustomerProfileStatus.loaded &&
+                        controller != null)
+                      const SizedBox(height: 12),
+                    if (!widget.personalInformationOnly) ...[
+                      _menuCard(context),
+                      const SizedBox(height: 16),
+                      _logoutCard(context),
+                    ],
+                    if (profile != null) ...[
+                      const SizedBox(height: 20),
+                      _AccountInformation(profile: profile),
+                    ],
+                    const SizedBox(height: 16),
+                    if (!widget.personalInformationOnly) const LegalLinksCard(),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       );
     },
@@ -105,90 +153,166 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
     CustomerProfile? profile,
     CustomerProfileController? controller, {
     VoidCallback? onSettings,
-  }) => Container(
-    padding: const EdgeInsets.all(18),
-    decoration: BoxDecoration(
-      color: FajiColors.surface,
-      borderRadius: BorderRadius.circular(FajiRadii.card),
-      border: const Border.fromBorderSide(BorderSide(color: FajiColors.border)),
-    ),
-    child: Row(
-      children: [
-        _Avatar(displayName: profile?.displayName),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                controller?.status == CustomerProfileStatus.loading
-                    ? 'Loading profile…'
-                    : controller?.status == CustomerProfileStatus.failure
-                    ? 'Profile unavailable'
-                    : profile?.displayName.isNotEmpty == true
-                    ? profile!.displayName
-                    : 'Name not provided',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: FajiColors.textPrimary,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Semantics(
-                button: onSettings != null,
-                label: 'Open Settings from account email',
-                child: InkWell(
-                  key: const ValueKey('profile-email-settings'),
-                  onTap: onSettings,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    child: Text(
-                      profile?.email ??
-                          (controller?.status == CustomerProfileStatus.loading
-                              ? 'Loading account…'
-                              : controller?.status ==
-                                    CustomerProfileStatus.failure
-                              ? ' '
-                              : 'Email unavailable'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: FajiColors.textSecondary,
-                        fontSize: 13,
-                      ),
+  }) => Row(
+    children: [
+      InkWell(
+        customBorder: const CircleBorder(),
+        onTap: _subject == null ? null : () => _editPhoto(context),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            CustomerAvatar(
+              subject: _subject,
+              displayName: profile?.displayName,
+              size: 72,
+              showStatus: true,
+            ),
+            if (_subject != null)
+              Positioned(
+                left: -2,
+                bottom: -2,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: FajiColors.primary,
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.surface,
+                      width: 2,
+                    ),
+                  ),
+                  child: const Padding(
+                    padding: EdgeInsets.all(4),
+                    child: Icon(
+                      Icons.camera_alt_outlined,
+                      size: 13,
+                      color: Colors.white,
                     ),
                   ),
                 ),
               ),
+          ],
+        ),
+      ),
+      const SizedBox(width: 14),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              controller?.status == CustomerProfileStatus.loading
+                  ? 'Loading profile…'
+                  : controller?.status == CustomerProfileStatus.failure
+                  ? 'Profile unavailable'
+                  : profile?.displayName.isNotEmpty == true
+                  ? profile!.displayName
+                  : 'Name not provided',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+            ),
+            const SizedBox(height: 4),
+            Semantics(
+              button: onSettings != null,
+              label: 'Open Settings from account email',
+              child: InkWell(
+                key: const ValueKey('profile-email-settings'),
+                onTap: onSettings,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Text(
+                    profile?.email ??
+                        (controller?.status == CustomerProfileStatus.loading
+                            ? 'Loading account…'
+                            : controller?.status ==
+                                  CustomerProfileStatus.failure
+                            ? ' '
+                            : 'Email unavailable'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: FajiColors.textSecondary,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (profile != null) ...[
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 3,
+                ),
+                decoration: BoxDecoration(
+                  color: FajiColors.primary,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Text(
+                  'fajify Member',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
             ],
+          ],
+        ),
+      ),
+      const SizedBox(width: 4),
+      Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: Theme.of(context).scaffoldBackgroundColor,
+          border: Border.all(color: Theme.of(context).dividerColor),
+        ),
+        child: IconButton(
+          tooltip: onSettings != null ? 'Open Settings' : 'Edit display name',
+          constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+          padding: EdgeInsets.zero,
+          onPressed:
+              onSettings ??
+              (profile == null || controller == null || controller.isSaving
+                  ? null
+                  : () => _editProfile(context, controller, profile)),
+          icon: Icon(
+            onSettings != null ? Icons.settings_outlined : Icons.edit_outlined,
+            size: 19,
           ),
         ),
-        const SizedBox(width: 4),
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: FajiColors.background,
-            border: Border.all(color: FajiColors.border),
-          ),
-          child: IconButton(
-            tooltip: 'Edit display name',
-            constraints: const BoxConstraints.tightFor(width: 40, height: 40),
-            padding: EdgeInsets.zero,
-            onPressed:
-                profile == null || controller == null || controller.isSaving
-                ? null
-                : () => _editProfile(context, controller, profile),
-            icon: const Icon(Icons.edit_outlined, size: 19),
-          ),
-        ),
-      ],
-    ),
+      ),
+    ],
   );
+
+  Widget _activityStrip() => CustomerActivitySummaryStrip(
+    subject: _subject,
+    onBookings: widget.onBookings,
+    onEvents:
+        CustomerServicesScope.maybeOf(context)?.subject == _subject &&
+            _subject != null
+        ? () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => CustomerHostedEventsScreen(
+                controller: CustomerServicesScope.maybeOf(context)!
+                    .hostedEvents,
+              ),
+            ),
+          )
+        : widget.onMySpace,
+    onReviews: _reviewsAction,
+  );
+
+  VoidCallback? get _reviewsAction =>
+      _subject != null &&
+          CustomerServicesScope.maybeOf(context)?.subject == _subject
+      ? () => Navigator.of(context).push<void>(
+          MaterialPageRoute(builder: (_) => const CustomerReviewsScreen()),
+        )
+      : null;
 
   Widget _menuCard(BuildContext context) {
     final rows =
@@ -205,12 +329,29 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
             active: widget.onSavedPlans != null,
             onTap: widget.onSavedPlans,
           ),
+          if (_subject != null &&
+              CustomerServicesScope.maybeOf(context)?.subject == _subject)
+            (
+              icon: Icons.history_rounded,
+              label: 'My Activity',
+              active: true,
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const CustomerActivityHub()),
+              ),
+            ),
           (
             icon: Icons.receipt_long_outlined,
             label: 'My Orders',
             active: widget.onOrders != null,
             onTap: widget.onOrders,
           ),
+          if (widget.onRide != null)
+            (
+              icon: Icons.directions_car_outlined,
+              label: 'Transportation',
+              active: true,
+              onTap: widget.onRide,
+            ),
           (
             icon: Icons.confirmation_number_outlined,
             label: 'My Tickets',
@@ -232,8 +373,8 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
           (
             icon: Icons.star_outline_rounded,
             label: 'My Reviews',
-            active: false,
-            onTap: null,
+            active: _reviewsAction != null,
+            onTap: _reviewsAction,
           ),
           (
             icon: Icons.notifications_none_rounded,
@@ -256,23 +397,38 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
                 : () => Navigator.of(context).pushNamed('/account-security'),
           ),
           (
-            icon: Icons.tune_rounded,
+            icon: Icons.settings_outlined,
             label: 'Settings',
             active: widget.onSettings != null,
             onTap: widget.onSettings,
           ),
         ];
+    const prototypeOrder = [
+      'My Tickets',
+      'Offers & Promos',
+      'Invite Friends',
+      'My Reviews',
+      'Notifications',
+      'Help & Support',
+      'Settings',
+    ];
+    final ordered = [
+      for (final label in prototypeOrder)
+        rows.firstWhere((row) => row.label == label),
+      ...rows.where((row) => !prototypeOrder.contains(row.label)),
+    ];
+    // Preserve all existing live navigation destinations beneath the original menu.
     return _ProfileCard(
       child: Column(
         children: [
-          for (var index = 0; index < rows.length; index++) ...[
+          for (var index = 0; index < ordered.length; index++) ...[
             _ProfileMenuRow(
-              icon: rows[index].icon,
-              label: rows[index].label,
-              enabled: rows[index].active,
-              onTap: rows[index].onTap,
+              icon: ordered[index].icon,
+              label: ordered[index].label,
+              enabled: ordered[index].active,
+              onTap: ordered[index].onTap,
             ),
-            if (index < rows.length - 1)
+            if (index < ordered.length - 1)
               const Divider(height: 1, indent: 68, color: Color(0xFFF3F3F3)),
           ],
         ],
@@ -305,6 +461,101 @@ class _CustomerProfileContentState extends State<CustomerProfileContent> {
           : () => _auth!.signOut(),
     ),
   );
+
+  String? get _subject =>
+      _auth?.canAccessCustomer == true ? _auth?.state.session?.subject : null;
+
+  Future<void> _editPhoto(BuildContext context) async {
+    final subject = _subject;
+    if (subject == null) return;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 8, 20, 12),
+              child: Text(
+                'Profile picture',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 20),
+              child: Text(
+                'This optional picture is saved for your account on this device only.',
+              ),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.photo_library_outlined,
+                color: FajiColors.primary,
+              ),
+              title: const Text('Choose from gallery'),
+              onTap: () => Navigator.pop(ctx, 'choose'),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.delete_outline,
+                color: FajiColors.primary,
+              ),
+              title: const Text('Remove photo'),
+              onTap: () => Navigator.pop(ctx, 'remove'),
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || _subject != subject || choice == null) return;
+    var ok = false;
+    try {
+      if (choice == 'remove') {
+        ok = await CustomerAvatarStore.instance.remove(
+          subject,
+          currentSubject: () => _subject,
+        );
+      } else {
+        final file = await ImagePicker().pickImage(
+          source: ImageSource.gallery,
+          maxWidth: 500,
+          maxHeight: 500,
+          imageQuality: 85,
+        );
+        if (file == null || !mounted || _subject != subject) return;
+        if (await file.length() > CustomerAvatarStore.maxInputBytes) {
+          if (mounted) {
+            ScaffoldMessenger.of(this.context).showSnackBar(
+              const SnackBar(
+                content: Text('Choose an image smaller than 8 MB.'),
+              ),
+            );
+          }
+          return;
+        }
+        ok = await CustomerAvatarStore.instance.save(
+          subject,
+          await file.readAsBytes(),
+          currentSubject: () => _subject,
+        );
+      }
+    } catch (_) {}
+    if (mounted && _subject == subject) {
+      ScaffoldMessenger.of(this.context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? (choice == 'remove'
+                      ? 'Profile picture removed.'
+                      : 'Profile picture saved on this device.')
+                : 'Could not change the picture. Please try again.',
+          ),
+        ),
+      );
+    }
+  }
 
   Future<void> _editProfile(
     BuildContext context,
@@ -555,41 +806,6 @@ class _ProfileFailure extends StatelessWidget {
   );
 }
 
-class _Avatar extends StatelessWidget {
-  const _Avatar({required this.displayName});
-  final String? displayName;
-
-  @override
-  Widget build(BuildContext context) {
-    final initials = (displayName ?? '')
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((part) => part.isNotEmpty)
-        .take(2)
-        .map((part) => part.characters.first.toUpperCase())
-        .join();
-    return Container(
-      width: 72,
-      height: 72,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: FajiColors.primary, width: 3),
-        color: FajiColors.secondary,
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        initials.isEmpty ? '•' : initials,
-        semanticsLabel: 'Profile avatar placeholder',
-        style: const TextStyle(
-          color: FajiColors.primary,
-          fontWeight: FontWeight.w900,
-          fontSize: 18,
-        ),
-      ),
-    );
-  }
-}
-
 class _ProfileCard extends StatelessWidget {
   const _ProfileCard({
     required this.child,
@@ -599,9 +815,13 @@ class _ProfileCard extends StatelessWidget {
   final Color borderColor;
   @override
   Widget build(BuildContext context) => Material(
-    color: FajiColors.surface,
+    color: Theme.of(context).colorScheme.surface,
     shape: RoundedRectangleBorder(
-      side: BorderSide(color: borderColor),
+      side: BorderSide(
+        color: Theme.of(context).brightness == Brightness.dark
+            ? FajiColors.darkBorder
+            : borderColor,
+      ),
       borderRadius: BorderRadius.circular(FajiRadii.card),
     ),
     clipBehavior: Clip.antiAlias,
@@ -629,14 +849,13 @@ class _ProfileMenuRow extends StatelessWidget {
       label,
       style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
     ),
-    subtitle: enabled
-        ? null
-        : const Text('Not available yet', style: TextStyle(fontSize: 11)),
-    trailing: Icon(
-      enabled ? Icons.chevron_right_rounded : Icons.lock_outline_rounded,
-      size: 20,
-      color: FajiColors.textSecondary,
-    ),
+    trailing: enabled
+        ? const Icon(
+            Icons.chevron_right_rounded,
+            size: 20,
+            color: FajiColors.textSecondary,
+          )
+        : null,
     enabled: enabled,
     onTap: onTap,
   );
@@ -650,7 +869,9 @@ class _MenuIcon extends StatelessWidget {
     width: 40,
     height: 40,
     decoration: BoxDecoration(
-      color: FajiColors.secondary,
+      color: Theme.of(context).brightness == Brightness.dark
+          ? const Color(0xFF2A2A2A)
+          : const Color(0xFFF5F5F5),
       borderRadius: BorderRadius.circular(12),
     ),
     alignment: Alignment.center,

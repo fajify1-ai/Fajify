@@ -30,6 +30,28 @@ void main() {
     expect(CustomerDestination.validate(null), isNull);
   });
 
+  test('checkout preview accepts typed local amounts and rejects unsafe input', () {
+    final selection = CustomerCheckoutPreviewArguments(
+      totalNaira: 40000,
+      bookingDate: DateTime(2027, 1, 8),
+      bookingTime: '07:30 PM',
+      guests: 4,
+    );
+    expect(CustomerDestination.validateArguments(CustomerDestination.checkout, selection), isTrue);
+    expect(CustomerCheckoutPreviewArguments.tryParse(selection), same(selection));
+    expect(CustomerCheckoutPreviewArguments.tryParse(500)?.totalNaira, 500);
+    for (final invalid in <Object?>[
+      null,
+      -1,
+      {'total': 40000},
+      const CustomerCheckoutPreviewArguments(totalNaira: -1),
+      const CustomerCheckoutPreviewArguments(totalNaira: 40000, guests: 0),
+      const CustomerCheckoutPreviewArguments(totalNaira: 40000, bookingTime: ' '),
+    ]) {
+      expect(CustomerDestination.validateArguments(CustomerDestination.checkout, invalid), isFalse);
+    }
+  });
+
   test('venue route requires a typed UUID destination', () {
     const destination = CustomerVenueDestination(
       venueId: '11111111-1111-4111-8111-111111111111',

@@ -112,20 +112,31 @@ void main() {
 
     expect(find.text('1 unread'), findsOneWidget);
     expect(find.byTooltip('Mark read'), findsOneWidget);
-    expect(find.byIcon(Icons.notifications_active_outlined), findsOneWidget);
-    expect(find.byIcon(Icons.notifications_none), findsOneWidget);
+    expect(find.byIcon(Icons.confirmation_number_outlined), findsWidgets);
+    expect(find.byIcon(Icons.shopping_bag_outlined), findsOneWidget);
+    expect(
+      find.text(
+        'Your reservation has been confirmed. View your booking for details.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Your order has been placed. View your order for details.'),
+      findsOneWidget,
+    );
 
+    await tester.ensureVisible(find.byTooltip('Mark read'));
     await tester.tap(find.byTooltip('Mark read'));
     await tester.pumpAndSettle();
     expect(find.text('0 unread'), findsOneWidget);
     expect(find.byTooltip('Mark read'), findsNothing);
-    expect(find.byIcon(Icons.notifications_active_outlined), findsNothing);
 
     await tester.tap(find.text('Reservation confirmed'));
     await tester.pumpAndSettle();
     expect(find.text('Bookings destination'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Order update'));
     await tester.tap(find.text('Order update'));
     await tester.pumpAndSettle();
     expect(find.text('Orders destination'), findsOneWidget);
@@ -135,6 +146,108 @@ void main() {
         ['customer', 'notifications', _reservationNotification['id'], 'read'],
       ],
     );
+  });
+
+  testWidgets(
+    'mark all read uses the backend and refreshes notification state',
+    (tester) async {
+      final api = _NotificationTransport();
+      final controller = CustomerNotificationsController(
+        CustomerNotificationsRepository(api),
+      )..switchAccount('notification-customer');
+      addTearDown(controller.dispose);
+      await controller.load();
+      await controller.refreshUnread();
+      await tester.pumpWidget(
+        MaterialApp(home: CustomerNotificationsScreen(controller: controller)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('1 unread'), findsOneWidget);
+      expect(find.text('EARLIER'), findsOneWidget);
+      await tester.tap(find.text('Mark all read'));
+      await tester.pumpAndSettle();
+      expect(find.text('0 unread'), findsOneWidget);
+      expect(
+        controller.notifications.every((item) => item.readAt != null),
+        isTrue,
+      );
+      expect(
+        api.calls
+            .where(
+              (call) =>
+                  call.path.join('/') == 'customer/notifications/read-all',
+            )
+            .single
+            .method,
+        'PUT',
+      );
+      expect(api.listCalls, 2);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'notification filters request server state and clear unread after mutation',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final api = _NotificationTransport();
+      final controller = CustomerNotificationsController(
+        CustomerNotificationsRepository(api),
+      )..switchAccount('notification-filter-customer');
+      addTearDown(controller.dispose);
+      await controller.load();
+      await controller.refreshUnread();
+      await tester.pumpWidget(
+        MaterialApp(home: CustomerNotificationsScreen(controller: controller)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('notification-filter-unread')),
+      );
+      await tester.pumpAndSettle();
+      expect(api.states.last, 'unread');
+      expect(find.text('Reservation confirmed'), findsOneWidget);
+      expect(find.text('Order update'), findsNothing);
+      await tester.tap(find.byTooltip('Mark read'));
+      await tester.pumpAndSettle();
+      expect(api.states.last, 'unread');
+      expect(find.text('0 unread'), findsOneWidget);
+      expect(find.text('You’re all caught up.'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('notification-filter-read')));
+      await tester.pumpAndSettle();
+      expect(api.states.last, 'read');
+      expect(find.text('Reservation confirmed'), findsOneWidget);
+      expect(find.text('Order update'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('explicit authenticated rows win over design examples', (
+    tester,
+  ) async {
+    final api = _NotificationTransport();
+    final controller = CustomerNotificationsController(
+      CustomerNotificationsRepository(api),
+    )..switchAccount('notification-live-customer');
+    addTearDown(controller.dispose);
+    await controller.load();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CustomerNotificationsScreen(
+          controller: controller,
+          demoConfiguration: const DiscoveryDemoConfiguration(
+            requestedEnabled: true,
+            requestedFigmaHomeReview: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Reservation confirmed'), findsOneWidget);
+    expect(find.text('Special Discount Just for You'), findsNothing);
   });
 
   testWidgets('notification error has a retry that reloads the rows', (
@@ -211,18 +324,71 @@ void main() {
       MaterialApp(home: CustomerSupportScreen(controller: controller)),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('New request'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).at(1), 'Account access');
-    await tester.enterText(
-      find.byType(TextField).at(2),
-      'Please help me sign in.',
+    final supportAction = find.text('Chat with Support');
+    await tester.scrollUntilVisible(
+      supportAction,
+      240,
+      scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(supportAction);
+    await tester.pumpAndSettle();
+    await tester.tap(supportAction);
+    await tester.pumpAndSettle();
+    final subjectField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField && widget.decoration?.labelText == 'Subject',
+    );
+    final messageField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.labelText == 'How can we help?',
+    );
+    expect(subjectField, findsOneWidget);
+    expect(messageField, findsOneWidget);
+    await tester.enterText(subjectField, 'Account access');
+    await tester.enterText(messageField, 'Please help me sign in.');
     await tester.tap(find.text('Send'));
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(
+      find.text('Account access'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Account access'), findsOneWidget);
     expect(api.calls.any((call) => call.method == 'POST'), isTrue);
+  });
+
+  testWidgets('support dialog cannot submit a previous account request', (
+    tester,
+  ) async {
+    final api = _SupportTransport();
+    final controller = CustomerSupportController(CustomerSupportRepository(api))
+      ..switchAccount('support-customer');
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(home: CustomerSupportScreen(controller: controller)),
+    );
+    final supportAction = find.text('Chat with Support');
+    await tester.scrollUntilVisible(
+      supportAction,
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(supportAction);
+    await tester.pumpAndSettle();
+    await tester.tap(supportAction);
+    await tester.pumpAndSettle();
+    final subjectField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField && widget.decoration?.labelText == 'Subject',
+    );
+    await tester.enterText(subjectField, 'Private request');
+    controller.switchAccount('another-account');
+    await tester.pumpAndSettle();
+    expect(find.text('Private request'), findsNothing);
+    expect(find.text('Send'), findsNothing);
+    expect(api.calls.any((call) => call.method == 'POST'), isFalse);
   });
 
   testWidgets('Help case replies and closes through authenticated actions', (
@@ -237,6 +403,13 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(home: CustomerSupportScreen(controller: controller)),
     );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Account question'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.text('Account question'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Account question'));
     await tester.pumpAndSettle();
@@ -318,6 +491,7 @@ class _NotificationTransport implements AuthenticatedCustomerTransport {
   final calls = <({String method, List<String> path})>[];
   bool failFirstList = false;
   int listCalls = 0;
+  final states = <String>[];
   int unread = 1;
 
   @override
@@ -339,13 +513,34 @@ class _NotificationTransport implements AuthenticatedCustomerTransport {
           message: 'temporary outage',
         );
       }
+      final state = queryParameters['state'] ?? 'all';
+      states.add(state);
+      final items = [
+        {
+          ..._reservationNotification,
+          if (unread == 0) 'readAt': '2026-01-01T10:05:00Z',
+        },
+        _orderNotification,
+      ];
       response = {
-        'items': [_reservationNotification, _orderNotification],
+        'items': items
+            .where(
+              (item) =>
+                  state == 'all' ||
+                  (state == 'unread' && item['readAt'] == null) ||
+                  (state == 'read' && item['readAt'] != null),
+            )
+            .toList(),
         'nextOffset': null,
       };
     } else if (method == 'GET' &&
         pathSegments.join('/') == 'customer/notifications/unread-count') {
       response = {'unread': unread};
+    } else if (method == 'PUT' &&
+        pathSegments.join('/') == 'customer/notifications/read-all') {
+      expect(body, isNull);
+      unread = 0;
+      response = {'unread': 0};
     } else if (method == 'PUT' && pathSegments.last == 'read') {
       unread = 0;
       response = {

@@ -60,7 +60,9 @@ class CartQuote {
     required this.media,
     required this.priceMinor,
     required this.currency,
+    this.merchantDelivery = false,
   });
+  final bool merchantDelivery;
   final String catalogueId, name, branchId, branchName, businessName, currency;
   final List<CartMedia> media;
   final String priceMinor;
@@ -84,6 +86,7 @@ class CartQuote {
     if (!_isUuid(json['id'] as String) ||
         !_isUuid(json['branch_id'] as String) ||
         media is! List ||
+        (json['merchant_delivery'] != null && json['merchant_delivery'] is! bool) ||
         !_isCurrency(json['currency'] as String)) {
       throw const FormatException('Malformed cart quote');
     }
@@ -99,6 +102,7 @@ class CartQuote {
           .toList(growable: false),
       priceMinor: json['price_minor'] as String,
       currency: json['currency'] as String,
+      merchantDelivery: json['merchant_delivery'] == true,
     );
   }
 }

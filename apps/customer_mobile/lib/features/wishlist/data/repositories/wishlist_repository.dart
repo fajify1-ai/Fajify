@@ -193,8 +193,7 @@ class WishlistRepository extends ChangeNotifier
   bool get isLoading => _loading;
   bool get isSaving => _saving;
   bool get isDemoOnly => _api == null && _demoEnabled && _subject != null;
-  String get loadError =>
-      _loadError ?? 'Wishlist is unavailable until your account is connected.';
+  String? get loadError => _loadError;
   String get actionError => _actionError ?? '';
 
   @override

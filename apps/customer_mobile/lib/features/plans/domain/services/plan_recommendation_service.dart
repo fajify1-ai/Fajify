@@ -21,11 +21,16 @@ class PlanRecommendationService {
     List<PlanOption> plans,
   ) {
     final eligible = plans.where((plan) => _isEligible(plan, state)).toList();
-    final source = eligible.isEmpty
-        ? plans.where((plan) => _isEligibleSoftly(plan, state)).toList()
-        : eligible;
-    final ranked = source
-      ..sort((a, b) => _score(b, state).compareTo(_score(a, state)));
+    final ranked = eligible
+      ..sort((a, b) {
+        // Overlapping budget choices come first. If none overlap, the closest
+        // price range wins before preference/rating tie-breakers.
+        final budgetOrder = budgetDistance(a, state.selectedBudget)
+            .compareTo(budgetDistance(b, state.selectedBudget));
+        if (budgetOrder != 0) return budgetOrder;
+        final scoreOrder = _score(b, state).compareTo(_score(a, state));
+        return scoreOrder != 0 ? scoreOrder : a.id.compareTo(b.id);
+      });
     if (ranked.isEmpty) {
       return const PlanRecommendationResult(
         bestMatch: null,
@@ -55,10 +60,9 @@ class PlanRecommendationService {
       plan.isApproved &&
       _supportsCapacity(plan, state) &&
       (state.selectedTimeOfDay == null ||
-          plan.supportedTimes.contains(state.selectedTimeOfDay));
-
-  bool _isEligibleSoftly(PlanOption plan, PlanForMeFlowState state) =>
-      plan.isActive && _supportsCapacity(plan, state);
+          plan.supportedTimes.contains(state.selectedTimeOfDay)) &&
+      (state.selectedDate == null ||
+          plan.availableWeekdays.contains(state.selectedDate!.weekday));
 
   bool _supportsCapacity(PlanOption plan, PlanForMeFlowState state) {
     final requestedCount = state.exactPeopleCount ?? _rangeMinimum(state);
@@ -109,28 +113,26 @@ class PlanRecommendationService {
     }
   }
 
-  bool _priceMatches(PlanOption plan, PlanBudget budget) {
-    final min = budget.min;
-    final max = budget.max;
-    if (min == null || max == null) return min == null || plan.priceMax >= min;
-    return plan.priceMax >= min && plan.priceMin <= max;
+  static int budgetDistance(PlanOption plan, PlanBudget? budget) {
+    final min = budget?.min;
+    final max = budget?.max;
+    if (max != null && plan.priceMin > max) return plan.priceMin - max;
+    if (min != null && plan.priceMax < min) return min - plan.priceMax;
+    return 0;
   }
+
+  static bool isOverBudget(PlanOption plan, PlanBudget? budget) =>
+      budget?.max != null && plan.priceMin > budget!.max!;
 
   int _budgetScore(PlanOption plan, PlanBudget? budget) {
     if (budget == null || budget == PlanBudget.notSure) return 8;
-    if (_priceMatches(plan, budget)) return 20;
+    if (budgetDistance(plan, budget) == 0) return 20;
 
     // Budget is explicitly a preference, not a hard cap. When no catalogue
     // plan overlaps it, rank the nearest price range so low-budget customers
     // see the least expensive stretch and premium customers see the closest
     // available premium option.
-    final min = budget.min;
-    final max = budget.max;
-    final distance = max != null && plan.priceMin > max
-        ? plan.priceMin - max
-        : min != null && plan.priceMax < min
-        ? min - plan.priceMax
-        : 0;
+    final distance = budgetDistance(plan, budget);
     return (20 - (distance / 10000).ceil()).clamp(0, 19);
   }
 

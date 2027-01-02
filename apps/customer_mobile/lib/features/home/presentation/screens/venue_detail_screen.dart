@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:faji_flutter_api_client/faji_flutter_api_client.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../../core/theme/faji_colors.dart';
 import '../../../../core/theme/faji_typography.dart';
@@ -10,12 +11,16 @@ import '../../../auth/presentation/customer_auth_navigation.dart';
 import '../../../bookings/presentation/screens/reservation_screen.dart';
 import '../../../bookings/presentation/screens/my_tickets_screen.dart';
 import '../../../commerce/presentation/screens/checkout_screen.dart';
+import '../../../commerce/presentation/screens/nok_review_cart_screen.dart';
 import '../../../commerce/presentation/screens/confirmation_screen.dart';
+import '../../../commerce/presentation/screens/cinema_ticket_review_screen.dart';
 import '../../../commerce/data/customer_demo_commerce_state.dart';
 import '../../data/development_discovery_placeholders.dart';
 import '../../data/models/discovery_presentations.dart';
+import '../../data/models/home_discovery_query.dart';
 import '../../data/repositories/home_business_repository.dart';
 import '../widgets/discovery_media_image.dart';
+import '../widgets/cinema_booking_sheet.dart';
 import '../widgets/offering_cards.dart';
 import '../../../wishlist/data/repositories/wishlist_repository.dart';
 import '../../../wishlist/data/models/wishlist_item.dart';
@@ -40,21 +45,16 @@ class VenueDetailScreen extends StatefulWidget {
 class _VenueDetailScreenState extends State<VenueDetailScreen> {
   late CustomerDiscoveryRepository _repository;
   VenueDetail? _venue;
-  List<VenueReview> _reviews = const [];
-  int? _nextReviewOffset;
   bool _loading = true;
-  bool _loadingReviews = true;
-  bool _loadingMoreReviews = false;
   String? _detailError;
-  String? _reviewError;
   int _detailGeneration = 0;
-  int _reviewGeneration = 0;
-  final Set<String> _reviewIds = {};
-  final Set<int> _requestedReviewOffsets = {};
   List<OfferingSummary> _offerings = const [];
   int? _nextOfferingOffset;
   OfferingKind? _selectedOfferingKind;
   String? _selectedDemoCategory;
+  String? _offeringQuery;
+  final _catalogueKey = GlobalKey();
+  final _menuSearch = TextEditingController();
   bool _loadingOfferings = false;
   bool _loadingMoreOfferings = false;
   String? _offeringError;
@@ -90,11 +90,7 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
         oldWidget.demoConfiguration.isEnabled !=
             widget.demoConfiguration.isEnabled) {
       _detailGeneration++;
-      _reviewGeneration++;
       _venue = null;
-      _reviews = const [];
-      _reviewIds.clear();
-      _requestedReviewOffsets.clear();
       _offeringGeneration++;
       _offerings = const [];
       _offeringIds.clear();
@@ -102,13 +98,12 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
       _nextOfferingOffset = null;
       _selectedOfferingKind = null;
       _selectedDemoCategory = null;
+      _offeringQuery = null;
+      _menuSearch.clear();
       _offeringError = null;
       _loadingOfferings = false;
-      _nextReviewOffset = null;
       _loading = true;
-      _loadingReviews = true;
       _detailError = null;
-      _reviewError = null;
       if (!widget.destination.isValid) {
         _loading = false;
         _detailError = 'This venue link is not valid.';
@@ -136,12 +131,8 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
       return;
     }
     _venue = record.detail;
-    _reviews = record.reviews;
-    _nextReviewOffset = null;
     _loading = false;
-    _loadingReviews = false;
     _detailError = null;
-    _reviewError = null;
     _offerings = _demoOfferings
         .map((item) => item.summary)
         .toList(growable: false);
@@ -152,8 +143,8 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
 
   @override
   void dispose() {
+    _menuSearch.dispose();
     _detailGeneration++;
-    _reviewGeneration++;
     super.dispose();
   }
 
@@ -180,7 +171,6 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
         _detailError = null;
       });
       unawaited(_loadOfferings(reset: true));
-      unawaited(_loadReviews(reset: true));
     } catch (error) {
       if (!mounted || generation != _detailGeneration) return;
       setState(() {
@@ -191,10 +181,94 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
   }
 
   bool get _isDemoVenue => widget.destination.isPlaceholder;
+  bool get _figmaFilmhouse =>
+      _isDemoVenue &&
+      widget.demoConfiguration.isFigmaHomeReview &&
+      widget.destination.venueId == 'demo-venue-filmhouse-lekki';
+
+  bool get _figmaNok =>
+      _isDemoVenue &&
+      widget.demoConfiguration.isFigmaHomeReview &&
+      widget.destination.venueId == 'demo-venue-nok-by-alara';
+  bool get _figmaSky =>
+      _isDemoVenue &&
+      widget.demoConfiguration.isFigmaHomeReview &&
+      widget.destination.venueId == 'demo-venue-sky-bar';
+  bool get _figmaShiro =>
+      _isDemoVenue &&
+      widget.demoConfiguration.isFigmaHomeReview &&
+      widget.destination.venueId == 'demo-venue-shiro-lagos';
+  bool get _figmaLandmark =>
+      _isDemoVenue &&
+      widget.demoConfiguration.isFigmaHomeReview &&
+      widget.destination.venueId == 'demo-venue-landmark-beach';
+  bool get _figmaPark =>
+      _isDemoVenue &&
+      widget.demoConfiguration.isFigmaHomeReview &&
+      widget.destination.venueId == 'demo-venue-muri-okunola-park';
+  bool get _figmaHardRock =>
+      _isDemoVenue &&
+      widget.demoConfiguration.isFigmaHomeReview &&
+      widget.destination.venueId == 'demo-venue-hard-rock-cafe';
+  bool get _figmaSilver =>
+      _isDemoVenue &&
+      widget.demoConfiguration.isFigmaHomeReview &&
+      widget.destination.venueId == 'demo-venue-silverbird';
+  bool get _figmaIlashe =>
+      _isDemoVenue &&
+      widget.demoConfiguration.isFigmaHomeReview &&
+      widget.destination.venueId == 'demo-venue-ilashe-resort';
+  bool get _figmaClub =>
+      _isDemoVenue &&
+      widget.demoConfiguration.isFigmaHomeReview &&
+      widget.destination.venueId == 'demo-venue-island-club';
+  bool get _figmaSpecial => _figmaIlashe || _figmaClub;
+  bool get _figmaCinema => _figmaFilmhouse || _figmaSilver;
+  String? get _extraReview => _figmaPark
+      ? 'park'
+      : _figmaHardRock
+      ? 'hardrock'
+      : _figmaSilver
+      ? 'silver'
+      : _figmaIlashe
+      ? 'ilashe'
+      : _figmaClub
+      ? 'club'
+      : null;
+  bool get _figmaDining =>
+      _figmaNok || _figmaSky || _figmaShiro || _figmaHardRock;
+  bool get _figmaVenue =>
+      _figmaCinema ||
+      _figmaDining ||
+      _figmaLandmark ||
+      _figmaPark ||
+      _figmaSpecial;
+
+  List<CustomerDemoCartLine> get _diningLines => _commerce.diningLines(
+    sky: _figmaSky,
+    shiro: _figmaShiro,
+    hardRock: _figmaHardRock,
+  );
+  CustomerDemoCommerceState get _commerce => CustomerDemoCommerceState.instance;
 
   List<DiscoveryDemoOffering> get _demoOfferings => DiscoveryDemoPlaceholders
       .offerings
-      .where((offering) => offering.summary.branchId == _venue?.id)
+      .where((offering) {
+        if (offering.summary.branchId != _venue?.id) return false;
+        final id = offering.summary.id;
+        if (_figmaShiro) return id.startsWith('demo-offering-shiro-');
+        if (_figmaLandmark) return id.startsWith('demo-offering-landmark-');
+        if (_extraReview != null) {
+          return id.startsWith('demo-offering-$_extraReview-');
+        }
+        return !id.startsWith('demo-offering-ilashe-') &&
+            !id.startsWith('demo-offering-club-') &&
+            !id.startsWith('demo-offering-park-') &&
+            !id.startsWith('demo-offering-hardrock-') &&
+            !id.startsWith('demo-offering-silver-') &&
+            !id.startsWith('demo-offering-shiro-') &&
+            !id.startsWith('demo-offering-landmark-');
+      })
       .toList(growable: false);
 
   DiscoveryDemoVenuePresentation? get _demoPresentation => _isDemoVenue
@@ -248,6 +322,7 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
     });
     try {
       final page = await _repository.loadOfferings(
+        query: HomeDiscoveryQuery(q: _offeringQuery),
         branchId: venue.id,
         category: _selectedOfferingKind,
         offset: offset,
@@ -301,61 +376,6 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
     unawaited(_loadOfferings(reset: true));
   }
 
-  Future<void> _loadReviews({bool reset = false}) async {
-    final venue = _venue;
-    if (venue == null) return;
-    final offset = reset ? 0 : _nextReviewOffset;
-    if (offset == null) return;
-    if (reset) {
-      _requestedReviewOffsets.clear();
-    }
-    if (!_requestedReviewOffsets.add(offset)) return;
-    final generation = reset ? ++_reviewGeneration : _reviewGeneration;
-    if (reset) {
-      _reviewIds.clear();
-      setState(() {
-        _reviews = const [];
-        _nextReviewOffset = null;
-        _reviewError = null;
-        _loadingReviews = true;
-      });
-    } else {
-      setState(() {
-        _loadingMoreReviews = true;
-        _reviewError = null;
-      });
-    }
-    try {
-      final page = await _repository.loadVenueReviews(
-        venue.id,
-        offset: offset,
-        limit: 20,
-      );
-      if (!mounted || generation != _reviewGeneration) return;
-      final unique = page.items.where((review) => _reviewIds.add(review.id));
-      setState(() {
-        _reviews = [..._reviews, ...unique];
-        _nextReviewOffset =
-            page.nextOffset != null &&
-                page.nextOffset! > offset &&
-                page.nextOffset! <= 10000
-            ? page.nextOffset
-            : null;
-        _loadingReviews = false;
-        _loadingMoreReviews = false;
-        _reviewError = null;
-      });
-    } catch (error) {
-      if (!mounted || generation != _reviewGeneration) return;
-      setState(() {
-        _loadingReviews = false;
-        _loadingMoreReviews = false;
-        _requestedReviewOffsets.remove(offset);
-        _reviewError = _friendlyError(error);
-      });
-    }
-  }
-
   String _friendlyError(Object error) {
     if (error is ApiFailure) {
       return switch (error.kind) {
@@ -387,9 +407,64 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
   Widget build(BuildContext context) {
     final venue = _venue;
     return AnimatedBuilder(
-      animation: WishlistRepository.instance,
+      animation: Listenable.merge([
+        WishlistRepository.instance,
+        if (_figmaDining) _commerce,
+      ]),
       builder: (context, _) => Scaffold(
         backgroundColor: FajiColors.background,
+        bottomNavigationBar: _figmaDining && _diningLines.isNotEmpty
+            ? SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                  child: FilledButton(
+                    key: ValueKey(
+                      _figmaSky
+                          ? 'sky-view-cart'
+                          : _figmaShiro
+                          ? 'shiro-view-cart'
+                          : _figmaHardRock
+                          ? 'hardrock-view-cart'
+                          : 'nok-view-cart',
+                    ),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: FajiColors.primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.all(15),
+                    ),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (ctx) => NokReviewCartScreen(
+                          sky: _figmaSky,
+                          shiro: _figmaShiro,
+                          hardRock: _figmaHardRock,
+                          onAddMore: () => Navigator.of(ctx).pop(),
+                        ),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${_diningLines.fold<int>(0, (sum, line) => sum + line.quantity)} · View Cart',
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        Text(
+                          nokMoney(
+                            _diningLines.fold<int>(
+                              0,
+                              (sum, line) => sum + line.totalNaira,
+                            ),
+                          ),
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              )
+            : null,
         body: SafeArea(
           top: false,
           child: _loading && venue == null
@@ -409,79 +484,208 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
                   key: const ValueKey('venue-detail-scroll'),
                   slivers: [
                     SliverToBoxAdapter(
-                      child: AnimatedBuilder(
-                        animation: WishlistRepository.instance,
-                        builder: (context, _) => _VenueGallery(
-                          venue: venue,
-                          saved:
-                              widget.destination.isPlaceholder &&
-                              WishlistRepository.instance.isSaved(venue.id),
-                          onSave: widget.destination.isPlaceholder
-                              ? () => WishlistRepository.instance.toggle(
-                                  WishlistItem.fromVenue(
-                                    venue,
-                                    isPlaceholder: true,
-                                  ),
-                                )
-                              : null,
-                        ),
-                      ),
-                    ),
-                    SliverToBoxAdapter(
-                      child: Transform.translate(
-                        offset: const Offset(0, -24),
-                        child: Container(
-                          decoration: const BoxDecoration(
-                            color: FajiColors.surface,
-                            borderRadius: BorderRadius.vertical(
-                              top: Radius.circular(28),
+                      child: Stack(
+                        fit: StackFit.passthrough,
+                        children: [
+                          AnimatedBuilder(
+                            animation: WishlistRepository.instance,
+                            builder: (context, _) => _VenueGallery(
+                              venue: venue,
+                              reviewMedia: _figmaShiro
+                                  ? DiscoveryDemoPlaceholders.shiroReviewGallery
+                                  : _figmaLandmark
+                                  ? DiscoveryDemoPlaceholders
+                                        .landmarkReviewGallery
+                                  : _figmaIlashe
+                                  ? const [
+                                      DiscoveryMedia(
+                                        id: 'demo-media-ilashe-review',
+                                        url: '',
+                                        alt: 'Ilashe Beach Resort',
+                                        position: 0,
+                                        assetPath: landmarkVenueImage,
+                                      ),
+                                    ]
+                                  : _figmaSilver
+                                  ? const [
+                                      DiscoveryMedia(
+                                        id: 'demo-media-silver-hero',
+                                        url: '',
+                                        alt: 'Silverbird cinema design image',
+                                        position: 0,
+                                        assetPath: silverbirdVenueImage,
+                                      ),
+                                    ]
+                                  : null,
+                              onShare: _figmaVenue
+                                  ? () => _shareCinema(venue)
+                                  : null,
+                              saved:
+                                  widget.destination.isPlaceholder &&
+                                  WishlistRepository.instance.isSaved(venue.id),
+                              onSave: widget.destination.isPlaceholder
+                                  ? () => WishlistRepository.instance.toggle(
+                                      WishlistItem.fromVenue(
+                                        venue,
+                                        isPlaceholder: true,
+                                      ),
+                                    )
+                                  : null,
                             ),
                           ),
-                          padding: const EdgeInsets.fromLTRB(20, 22, 20, 24),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _Identity(venue: venue),
-                              const SizedBox(height: 14),
-                              _VenueStatusRow(
-                                venue: venue,
-                                demoPresentation: _demoPresentation,
+                          Padding(
+                            padding: EdgeInsets.only(
+                              top: 236 + MediaQuery.viewPaddingOf(context).top,
+                            ),
+                            child: ClipRRect(
+                              borderRadius: const BorderRadius.vertical(
+                                top: Radius.circular(28),
                               ),
-                              const SizedBox(height: 16),
-                              _VenueStatistics(
-                                venue: venue,
-                                demoPresentation: _demoPresentation,
-                              ),
-                              const SizedBox(height: 16),
-                              _VenueReservationAction(
-                                label: _demoPresentation?.actionLabel,
-                                onPressed: () =>
-                                    _prepareVenueReservation(venue),
-                              ),
-                              if (_demoPresentation?.promotionTitle != null &&
-                                  _demoPresentation?.promotionDescription !=
-                                      null) ...[
-                                const SizedBox(height: 16),
-                                _VenueDemoPromotion(
-                                  presentation: _demoPresentation!,
-                                  onPressed: () =>
-                                      _prepareVenueReservation(venue),
+                              child: Container(
+                                key: const ValueKey('venue-rounded-details'),
+                                decoration: const BoxDecoration(
+                                  color: FajiColors.surface,
+                                  borderRadius: BorderRadius.vertical(
+                                    top: Radius.circular(28),
+                                  ),
                                 ),
-                              ],
-                            ],
+                                padding: const EdgeInsets.fromLTRB(
+                                  20,
+                                  22,
+                                  20,
+                                  24,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    _Identity(
+                                      venue: venue,
+                                      subtitle: _figmaFilmhouse
+                                          ? 'Filmhouse Cinemas (Lekki Phase 1)'
+                                          : _figmaNok
+                                          ? 'Nok by Alara (Ikoyi)'
+                                          : _figmaSky
+                                          ? 'Sky Bar Lagos (Victoria Island)'
+                                          : _figmaShiro
+                                          ? 'Shiro Restaurant (Victoria Island)'
+                                          : _figmaLandmark
+                                          ? 'Landmark Beach (Lekki)'
+                                          : _figmaPark
+                                          ? 'Muri Okunola Park (V/I)'
+                                          : _figmaHardRock
+                                          ? 'Hard Rock Cafe (Oniru)'
+                                          : _figmaSilver
+                                          ? 'Silverbird Cinemas (Ikeja)'
+                                          : _figmaIlashe
+                                          ? 'Ilashe Beach Resort (Lagos Island)'
+                                          : _figmaClub
+                                          ? 'The Island Club (Ikoyi)'
+                                          : null,
+                                      avatarAsset: _figmaShiro
+                                          ? 'assets/home_images/photo-1742134516273-03ec7c4eb0c7.jpg'
+                                          : null,
+                                    ),
+                                    const SizedBox(height: 14),
+                                    _VenueStatusRow(
+                                      venue: venue,
+                                      demoPresentation: _demoPresentation,
+                                      figmaFilmhouse: _figmaFilmhouse,
+                                      figmaNok: _figmaNok,
+                                      figmaSky: _figmaSky,
+                                      figmaShiro: _figmaShiro,
+                                      figmaLandmark: _figmaLandmark,
+                                      extraReview: _extraReview,
+                                    ),
+                                    if (!_isDemoVenue) ...[
+                                      const SizedBox(height: 4),
+                                      Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: TextButton.icon(
+                                          key: const ValueKey('live-venue-information'),
+                                          onPressed: () => _showVenueInformation(context, venue),
+                                          icon: const Icon(Icons.info_outline, size: 18),
+                                          label: const Text('Venue information'),
+                                        ),
+                                      ),
+                                    ],
+                                    const SizedBox(height: 16),
+                                    _VenueStatistics(
+                                      venue: venue,
+                                      demoPresentation: _demoPresentation,
+                                      figmaFilmhouse: _figmaFilmhouse,
+                                      figmaNok: _figmaNok,
+                                      figmaSky: _figmaSky,
+                                      figmaShiro: _figmaShiro,
+                                      figmaLandmark: _figmaLandmark,
+                                      extraReview: _extraReview,
+                                    ),
+                                    const SizedBox(height: 16),
+                                    _VenueReservationAction(
+                                      detail: _figmaVenue
+                                          ? 'Reserve your spot for this experience'
+                                          : null,
+                                      label:
+                                          _demoPresentation?.actionLabel ??
+                                          (_isDemoVenue
+                                              ? null
+                                              : 'Choose a published service'),
+                                      onPressed: () =>
+                                          _prepareVenueReservation(venue),
+                                    ),
+                                    if (_figmaNok) ...[
+                                      const SizedBox(height: 12),
+                                      const Text(
+                                        'FAJIFY50 · 50% OFF TODAY · design preview only',
+                                        style: TextStyle(
+                                          color: FajiColors.primary,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                    if (_demoPresentation?.promotionTitle !=
+                                            null &&
+                                        _demoPresentation
+                                                ?.promotionDescription !=
+                                            null) ...[
+                                      const SizedBox(height: 16),
+                                      _VenueDemoPromotion(
+                                        presentation: _demoPresentation!,
+                                        onPressed: () =>
+                                            _prepareVenueReservation(venue),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
+                        ],
                       ),
                     ),
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
                         child: _VenueCatalogue(
+                          key: _catalogueKey,
+                          searchController: _menuSearch,
+                          onSearch: (value) {
+                            final query = HomeDiscoveryQuery.normalize(value);
+                            if (query == _offeringQuery) return;
+                            setState(() => _offeringQuery = query);
+                            unawaited(_loadOfferings(reset: true));
+                          },
                           offerings: _offerings,
                           demoOfferings: _demoOfferings,
                           selectedKind: _selectedOfferingKind,
                           selectedDemoCategory: _selectedDemoCategory,
                           isDemo: widget.destination.isPlaceholder,
+                          figmaFilmhouse: _figmaFilmhouse,
+                          figmaNok: _figmaNok,
+                          figmaSky: _figmaSky,
+                          figmaShiro: _figmaShiro,
+                          figmaLandmark: _figmaLandmark,
+                          extraReview: _extraReview,
                           loading: _loadingOfferings,
                           loadingMore: _loadingMoreOfferings,
                           error: _offeringError,
@@ -490,57 +694,49 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
                           onDemoCategorySelected: _selectDemoCategory,
                           onRetry: () => _loadOfferings(reset: true),
                           onLoadMore: () => _loadOfferings(),
-                          onSelected: _openOffering,
-                          onToggleSaved: _toggleOfferingSaved,
-                          onPrepareOffering: (offering) {
-                            if (widget.destination.isPlaceholder &&
-                                _venue != null) {
-                              _prepareVenueReservation(_venue!);
+                          onSelected: (offering) {
+                            if (_figmaDining) {
+                              _commerce.increment(offering.id);
+                            } else if (_figmaSpecial) {
+                              _prepareSpecialBooking(venue, offering: offering);
+                            } else if (_figmaLandmark || _figmaPark) {
+                              _prepareDiningBooking(venue, offering: offering);
+                            } else if (_figmaCinema) {
+                              _prepareCinemaBooking(venue, offering: offering);
                             } else {
                               _openOffering(offering);
                             }
                           },
-                        ),
-                      ),
-                    ),
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (venue.summary.trim().isNotEmpty) ...[
-                              const _SectionHeading('About'),
-                              const SizedBox(height: 8),
-                              Text(
-                                venue.summary.trim(),
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  height: 1.55,
-                                  color: FajiColors.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: 24),
-                            ],
-                            _ContactSection(venue: venue),
-                            const SizedBox(height: 24),
-                            _HoursSection(venue: venue),
-                          ],
-                        ),
-                      ),
-                    ),
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
-                        child: _ReviewsSection(
-                          reviews: _reviews,
-                          loading: _loadingReviews,
-                          loadingMore: _loadingMoreReviews,
-                          error: _reviewError,
-                          hasMore: _nextReviewOffset != null,
-                          onRetry: () => _loadReviews(reset: _reviews.isEmpty),
-                          onLoadMore: () => _loadReviews(),
-                          totalCount: venue.reviewCount,
+                          onToggleSaved: _toggleOfferingSaved,
+                          onNokDecrement: (offering) =>
+                              _commerce.decrement(offering.id),
+                          onPrepareOffering: (offering) {
+                            if (widget.destination.isPlaceholder &&
+                                _venue != null) {
+                              if (_figmaDining) {
+                                _commerce.increment(offering.id);
+                              } else if (_figmaSpecial) {
+                                _prepareSpecialBooking(
+                                  _venue!,
+                                  offering: offering,
+                                );
+                              } else if (_figmaLandmark || _figmaPark) {
+                                _prepareDiningBooking(
+                                  _venue!,
+                                  offering: offering,
+                                );
+                              } else if (_figmaCinema) {
+                                _prepareCinemaBooking(
+                                  _venue!,
+                                  offering: offering,
+                                );
+                              } else {
+                                _prepareVenueReservation(_venue!);
+                              }
+                            } else {
+                              _openOffering(offering);
+                            }
+                          },
                         ),
                       ),
                     ),
@@ -604,7 +800,581 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
     unawaited(WishlistRepository.instance.toggle(item));
   }
 
+  Future<void> _shareCinema(VenueDetail venue) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Share ${venue.name}',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Copy the venue name and location to share with a friend. This is a design preview, not a live ticket link.',
+              ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                key: const ValueKey('cinema-copy-details'),
+                onPressed: () async {
+                  await Clipboard.setData(
+                    ClipboardData(
+                      text:
+                          '${venue.name} · ${(_figmaSky || _figmaShiro)
+                              ? 'Victoria Island, Lagos'
+                              : _figmaNok
+                              ? 'Ikoyi, Lagos'
+                              : _figmaLandmark
+                              ? 'Lekki Waterfront, Lagos'
+                              : _figmaSilver
+                              ? 'Ikeja City Mall, Lagos'
+                              : _figmaPark
+                              ? 'Victoria Island, Lagos'
+                              : _figmaHardRock
+                              ? 'Oniru Estate, Lagos'
+                              : _figmaIlashe
+                              ? 'Snake Island, Amuwo Odofin Lagos.'
+                              : _figmaClub
+                              ? 'Ikoyi, Lagos'
+                              : 'Lekki Phase 1, Lagos'} (Fajify preview)',
+                    ),
+                  );
+                  if (!sheetContext.mounted) return;
+                  Navigator.pop(sheetContext);
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Venue details copied.')),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.copy),
+                label: const Text('Copy venue details'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _prepareCinemaBooking(
+    VenueDetail venue, {
+    OfferingSummary? offering,
+  }) async {
+    if (!_figmaCinema) return;
+    final silver = _figmaSilver;
+    final location = silver ? 'Ikeja City Mall, Lagos' : 'Lekki Phase 1, Lagos';
+    final title = offering?.name ?? 'Cinema package';
+    final unitPrice = offering == null
+        ? (silver ? 6000 : 7500)
+        : (int.tryParse(offering.priceMinor) ?? 350000) ~/ 100;
+    final selection = await showModalBottomSheet<CinemaBookingSelection>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => CinemaBookingSheet(title: title),
+    );
+    if (!mounted || selection == null) return;
+    final navigator = Navigator.of(context);
+    final demoStore = CustomerDemoCommerceState.instance;
+    final owner = demoStore.accountSubject;
+    var recorded = false;
+    navigator.push<void>(
+      MaterialPageRoute(
+        builder: (checkoutContext) => CheckoutScreen(
+          cinemaReview: true,
+          cinemaPackage: offering == null,
+          silverbirdReview: silver,
+          totalNaira: unitPrice,
+          perGuestNaira: unitPrice,
+          bookingItemLabel: title,
+          bookingDate: selection.date,
+          bookingTime: selection.time,
+          guests: offering == null ? 2 : 1,
+          demoPreviewEnabled: true,
+          merchantName: venue.name,
+          locationLabel: location,
+          imageAsset: silver
+              ? silverbirdVenueImage
+              : 'assets/home_images/photo-1489599849927-2ee91cede3ba.jpg',
+          onBack: () => navigator.maybePop(),
+          onPreviewConfirmation: (preview) {
+            if (recorded ||
+                owner == null ||
+                owner != demoStore.accountSubject ||
+                AuthScope.maybeOf(checkoutContext)?.state.session?.subject !=
+                    owner) {
+              return;
+            }
+            final saved = demoStore.recordReservation(
+              title: '$title · ${venue.name}',
+              date: preview.date,
+              time: preview.time,
+              guests: preview.guests,
+              location: location,
+              totalNaira: preview.totalNaira,
+              rideSummary: preview.rideSummary,
+            );
+            if (!saved) return;
+            recorded = true;
+            final booking = demoStore.reservations.first;
+            navigator.pushReplacement<void, void>(
+              MaterialPageRoute(
+                builder: (_) => CinemaReviewConfirmation(
+                  booking: booking,
+                  onHome: () => navigator.popUntil(
+                    (route) =>
+                        route.settings.name == CustomerDestination.home ||
+                        route.isFirst,
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _prepareDiningBooking(
+    VenueDetail venue, {
+    OfferingSummary? offering,
+  }) async {
+    if (!_figmaDining && !_figmaLandmark && !_figmaPark) return;
+    final sky = _figmaSky;
+    final shiro = _figmaShiro;
+    final beach = _figmaLandmark;
+    final park = _figmaPark;
+    final hardRock = _figmaHardRock;
+    final location = beach
+        ? 'Lekki Waterfront, Lagos'
+        : hardRock
+        ? 'Oniru Estate, Lagos'
+        : sky || shiro || park
+        ? 'Victoria Island, Lagos'
+        : 'Ikoyi, Lagos';
+    final isBeachPackage =
+        beach &&
+        (offering == null || offering.id == 'demo-offering-landmark-couples');
+    final price = park
+        ? (offering == null ? 8000 : int.parse(offering.priceMinor) ~/ 100)
+        : hardRock
+        ? 30000
+        : beach
+        ? (offering == null ? 45000 : int.parse(offering.priceMinor) ~/ 100)
+        : sky
+        ? 32000
+        : shiro
+        ? 44500
+        : 65000;
+    final count = park
+        ? (offering == null || offering.id == 'demo-offering-park-1' ? 4 : 1)
+        : beach && !isBeachPackage
+        ? 1
+        : 2;
+    final image = park
+        ? parkVenueImage
+        : hardRock
+        ? hardRockVenueImage
+        : beach
+        ? landmarkVenueImage
+        : sky
+        ? skyVenueImage
+        : shiro
+        ? shiroVenueImage
+        : nokVenueImage;
+
+    final owner = _commerce.accountSubject;
+    if (owner == null) return;
+    final selection = await showModalBottomSheet<CinemaBookingSelection>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => CinemaBookingSheet(
+        title: venue.name,
+        restaurant: !sky && !beach && !park && !hardRock,
+        bar: sky || hardRock,
+        beach: beach,
+        park: park,
+      ),
+    );
+    if (!mounted || selection == null || _commerce.accountSubject != owner) {
+      return;
+    }
+    final selected = beach || park
+        ? const <CustomerDemoCartLine>[]
+        : _commerce.diningLines(sky: sky, shiro: shiro, hardRock: hardRock);
+    final checkoutExtras = park
+        ? const <CheckoutDemoItem>[]
+        : hardRock
+        ? const [
+            CheckoutDemoItem(
+              name: 'Classic Cheeseburger',
+              description: 'Angus beef, cheddar, special sauce',
+              priceNaira: 9500,
+              imageAsset:
+                  'assets/home_images/photo-1568901346375-23c9450c58cd.jpg',
+            ),
+            CheckoutDemoItem(
+              name: 'Signature Cocktail',
+              description: 'Rock & Roll mojito or Old Fashioned',
+              priceNaira: 8000,
+              imageAsset:
+                  'assets/home_images/photo-1514362545857-3bc16c4c7d1b.jpg',
+            ),
+            CheckoutDemoItem(
+              name: 'Loaded Nachos',
+              description: 'Jalapeño, cheese sauce, guacamole',
+              priceNaira: 7000,
+              imageAsset:
+                  'assets/home_images/photo-1513456852971-30c0b8199d4d.jpg',
+            ),
+          ]
+        : beach
+        ? const [
+            CheckoutDemoItem(
+              name: 'Chilled Coconut',
+              description: 'Fresh coconut served chilled at the beach',
+              priceNaira: 3500,
+              imageAsset:
+                  'assets/home_images/photo-1541014741259-de529411b96a.jpg',
+            ),
+            CheckoutDemoItem(
+              name: 'Beach BBQ Platter',
+              description: 'Grilled meats, pepper sauce, plantain',
+              priceNaira: 18000,
+              imageAsset:
+                  'assets/home_images/photo-1529193591184-b1d58069ecdd.jpg',
+            ),
+            CheckoutDemoItem(
+              name: 'Tropical Cocktail',
+              description: 'Mango, passionfruit, coconut rum',
+              priceNaira: 7500,
+              imageAsset:
+                  'assets/home_images/photo-1514362545857-3bc16c4c7d1b.jpg',
+            ),
+          ]
+        : shiro
+        ? const [
+            CheckoutDemoItem(
+              name: 'Wagyu Beef Tenderloin',
+              description: 'Premium cut, seared to perfection',
+              priceNaira: 35000,
+              imageAsset:
+                  'assets/home_images/photo-1558030006-450675393462.jpg',
+            ),
+            CheckoutDemoItem(
+              name: 'Grilled Lobster',
+              description: 'Fresh Atlantic lobster, garlic butter',
+              priceNaira: 45000,
+              imageAsset:
+                  'assets/home_images/photo-1559737558-2f5a35f4523b.jpg',
+            ),
+            CheckoutDemoItem(
+              name: 'Truffle Pasta',
+              description: 'House-made tagliatelle, black truffle',
+              priceNaira: 28000,
+              imageAsset:
+                  'assets/home_images/photo-1473093295043-cdd812d0e601.jpg',
+            ),
+            CheckoutDemoItem(
+              name: 'Tuna Tartare',
+              description: 'Sashimi-grade tuna, avocado',
+              priceNaira: 18000,
+            ),
+            CheckoutDemoItem(
+              name: 'Chocolate Fondant',
+              description: 'Warm dark chocolate, vanilla ice cream',
+              priceNaira: 12000,
+              imageAsset:
+                  'assets/home_images/photo-1606313564200-e75d5e30476c.jpg',
+            ),
+          ]
+        : sky
+        ? const [
+            CheckoutDemoItem(
+              name: 'Welcome Cocktail',
+              description: 'House signature, passionfruit & gin',
+              priceNaira: 8500,
+              imageAsset:
+                  'assets/home_images/photo-1514362545857-3bc16c4c7d1b.jpg',
+            ),
+            CheckoutDemoItem(
+              name: 'Grilled Prawns',
+              description: 'Tiger prawns, lemon butter, herbs',
+              priceNaira: 22000,
+              imageAsset:
+                  'assets/home_images/photo-1565680018434-b513d5e5fd47.jpg',
+            ),
+            CheckoutDemoItem(
+              name: 'Charcuterie Board',
+              description: 'Cured meats, cheese, fruit, crackers',
+              priceNaira: 16000,
+              imageAsset:
+                  'assets/home_images/photo-1565299507177-b0ac66763828.jpg',
+            ),
+          ]
+        : const [
+            CheckoutDemoItem(
+              name: 'Jollof Rice (Premium)',
+              description: 'Party jollof, assorted proteins',
+              priceNaira: 12000,
+              imageAsset:
+                  'assets/home_images/photo-1567620905732-2d1ec7ab7445.jpg',
+            ),
+            CheckoutDemoItem(
+              name: 'Oxtail Pepper Soup',
+              description: 'Rich palm oil broth, uziza leaves',
+              priceNaira: 15000,
+              imageAsset:
+                  'assets/home_images/photo-1547592180-85f173990554.jpg',
+            ),
+            CheckoutDemoItem(
+              name: 'Signature Cocktail',
+              description: 'House specialty — ask your server',
+              priceNaira: 9000,
+              imageAsset:
+                  'assets/home_images/photo-1514362545857-3bc16c4c7d1b.jpg',
+            ),
+          ];
+    final menu = [
+      ...checkoutExtras,
+      for (final line in selected)
+        if (!checkoutExtras.any(
+          (item) => item.name.toLowerCase() == line.item.name.toLowerCase(),
+        ))
+          CheckoutDemoItem(
+            name: line.item.name,
+            description: line.item.description,
+            priceNaira: line.item.priceNaira,
+            imageAsset: line.item.imageAsset,
+          ),
+    ];
+    final navigator = Navigator.of(context);
+    var recorded = false;
+    navigator.push<void>(
+      MaterialPageRoute(
+        builder: (ctx) => CheckoutScreen(
+          nokReview: !sky && !shiro && !beach && !park && !hardRock,
+          parkReview: park,
+          hardRockReview: hardRock,
+          skyReview: sky,
+          shiroReview: shiro,
+          landmarkReview: beach,
+          totalNaira: price,
+          perGuestNaira: price ~/ count,
+          previewBaseDiscountNaira: isBeachPackage ? 5000 : 0,
+          bookingItemLabel: offering?.name ?? 'Package / Reservation',
+          bookingDate: selection.date,
+          bookingTime: selection.time,
+          guests: count,
+          merchantName: venue.name,
+          locationLabel: location,
+          imageAsset: image,
+          demoMenu: menu,
+          initialMenuQuantities: {
+            for (final line in selected)
+              menu
+                  .firstWhere(
+                    (item) =>
+                        item.name.toLowerCase() == line.item.name.toLowerCase(),
+                  )
+                  .name: line
+                  .quantity,
+          },
+          onBack: () => navigator.maybePop(),
+          onPreviewConfirmation: (preview) {
+            if (recorded ||
+                owner != _commerce.accountSubject ||
+                AuthScope.maybeOf(ctx)?.state.session?.subject != owner) {
+              return;
+            }
+            final saved = _commerce.recordReservation(
+              title: offering != null && (beach || park)
+                  ? '${offering.name} · ${venue.name}'
+                  : venue.name,
+              date: preview.date,
+              time: preview.time,
+              guests: preview.guests,
+              location: location,
+              totalNaira: preview.totalNaira,
+              rideSummary: preview.rideSummary,
+              menuQuantities: {
+                for (final entry in preview.menuQuantities.entries)
+                  if (entry.value > 0) entry.key: entry.value,
+              },
+            );
+            if (!saved) return;
+            recorded = true;
+            if (!beach && !park) {
+              _commerce.clearDiningCart(
+                sky: sky,
+                shiro: shiro,
+                hardRock: hardRock,
+              );
+            }
+            final booking = _commerce.reservations.first;
+            navigator.pushReplacement<void, void>(
+              MaterialPageRoute(
+                builder: (_) => CinemaReviewConfirmation(
+                  booking: booking,
+                  onHome: () => navigator.popUntil(
+                    (route) =>
+                        route.settings.name == CustomerDestination.home ||
+                        route.isFirst,
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _prepareSpecialBooking(
+    VenueDetail venue, {
+    OfferingSummary? offering,
+  }) async {
+    if (!_figmaSpecial) return;
+    final beach = _figmaIlashe;
+    final owner = _commerce.accountSubject;
+    if (owner == null) return;
+    final location = beach
+        ? 'Snake Island, Amuwo Odofin Lagos.'
+        : 'Ikoyi, Lagos';
+    final image = beach
+        ? landmarkVenueImage
+        : 'assets/home_images/photo-1566417713940-fe7c737a9ef2.jpg';
+    final price = offering == null
+        ? (beach ? 100000 : 80000)
+        : int.parse(offering.priceMinor) ~/ 100;
+    final guests = offering == null
+        ? (beach ? 2 : 4)
+        : beach
+        ? (offering.id == 'demo-offering-ilashe-2' ||
+                  offering.id == 'demo-offering-ilashe-4'
+              ? 2
+              : 1)
+        : (offering.id == 'demo-offering-club-3' ? 10 : 4);
+    final discount =
+        beach && (offering == null || offering.id == 'demo-offering-ilashe-4')
+        ? 5000
+        : 0;
+    final selected = await showModalBottomSheet<CinemaBookingSelection>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => CinemaBookingSheet(
+        title: offering?.name ?? venue.name,
+        beach: beach,
+        club: !beach,
+      ),
+    );
+    if (!mounted || selected == null || _commerce.accountSubject != owner) {
+      return;
+    }
+    final nav = Navigator.of(context);
+    var recorded = false;
+    nav.push<void>(
+      MaterialPageRoute(
+        builder: (ctx) => CheckoutScreen(
+          ilasheReview: beach,
+          clubReview: !beach,
+          totalNaira: price,
+          perGuestNaira: price ~/ guests,
+          previewBaseDiscountNaira: discount,
+          bookingItemLabel: offering?.name ?? 'Package / Reservation',
+          bookingDate: selected.date,
+          bookingTime: selected.time,
+          guests: guests,
+          merchantName: venue.name,
+          locationLabel: location,
+          imageAsset: image,
+          demoMenu: beach
+              ? const []
+              : const [
+                  CheckoutDemoItem(
+                    name: 'Bottle of Hennessy',
+                    description: 'VS Cognac 700ml, mixers included',
+                    priceNaira: 55000,
+                  ),
+                  CheckoutDemoItem(
+                    name: 'Champagne (Moët)',
+                    description: 'Moët Impérial 750ml',
+                    priceNaira: 75000,
+                    imageAsset: 'assets/home_images/photo-1533777324565-a040eb52facd.jpg',
+                  ),
+                  CheckoutDemoItem(
+                    name: 'VIP Snack Platter',
+                    description: 'Finger foods, wings, spring rolls',
+                    priceNaira: 18000,
+                    imageAsset:
+                        'assets/home_images/photo-1559056199-641a0ac8b55e.jpg',
+                  ),
+                ],
+          onBack: () => nav.maybePop(),
+          onPreviewConfirmation: (preview) {
+            if (recorded ||
+                owner != _commerce.accountSubject ||
+                AuthScope.maybeOf(ctx)?.state.session?.subject != owner) {
+              return;
+            }
+            final saved = _commerce.recordReservation(
+              title: offering == null
+                  ? venue.name
+                  : '${offering.name} · ${venue.name}',
+              date: preview.date,
+              time: preview.time,
+              guests: preview.guests,
+              location: location,
+              totalNaira: preview.totalNaira,
+              rideSummary: preview.rideSummary,
+              menuQuantities: {
+                for (final e in preview.menuQuantities.entries)
+                  if (e.value > 0) e.key: e.value,
+              },
+            );
+            if (!saved) return;
+            recorded = true;
+            final booking = _commerce.reservations.first;
+            nav.pushReplacement<void, void>(
+              MaterialPageRoute(
+                builder: (_) => CinemaReviewConfirmation(
+                  booking: booking,
+                  onHome: () => nav.popUntil(
+                    (r) =>
+                        r.settings.name == CustomerDestination.home ||
+                        r.isFirst,
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   void _prepareVenueReservation(VenueDetail venue) {
+    if (_figmaSpecial) {
+      unawaited(_prepareSpecialBooking(venue));
+      return;
+    }
+    if (_figmaDining || _figmaLandmark || _figmaPark) {
+      unawaited(_prepareDiningBooking(venue));
+      return;
+    }
+    if (_figmaCinema) {
+      unawaited(_prepareCinemaBooking(venue));
+      return;
+    }
     if (widget.destination.isPlaceholder &&
         widget.demoConfiguration.isEnabled) {
       Navigator.of(context).push<void>(
@@ -679,30 +1449,47 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
       );
       return;
     }
-    final handoff = CustomerSelectionHandoff(
-      action: CustomerSelectionAction.venueReservation,
-      businessId: venue.businessId,
-      branchId: venue.id,
-      venueName: venue.name,
-      isPlaceholder: widget.destination.isPlaceholder,
-    );
-    final auth = AuthScope.maybeOf(context);
-    if (auth != null) {
-      openCustomerSelectionHandoff(context, auth, handoff);
-    } else if (handoff.isValid) {
-      Navigator.of(context)
-          .pushNamed(CustomerDestination.selectionHandoff, arguments: handoff);
+    if (!widget.destination.isPlaceholder) {
+      // A live reservation needs a published service/availability ID rather
+      // than a venue ID. Lead the customer to the real service catalogue.
+      _menuSearch.clear();
+      setState(() {
+        _offeringQuery = null;
+        _selectedOfferingKind = OfferingKind.service;
+      });
+      unawaited(_loadOfferings(reset: true));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _catalogueKey.currentContext;
+        if (mounted && target != null) {
+          unawaited(
+            Scrollable.ensureVisible(
+              target,
+              duration: const Duration(milliseconds: 300),
+              alignment: 0,
+            ),
+          );
+        }
+      });
     }
   }
 }
 
 class _VenueCatalogue extends StatelessWidget {
   const _VenueCatalogue({
+    super.key,
+    required this.searchController,
+    required this.onSearch,
     required this.offerings,
     required this.demoOfferings,
     required this.selectedKind,
     required this.selectedDemoCategory,
     required this.isDemo,
+    this.figmaFilmhouse = false,
+    this.figmaNok = false,
+    this.figmaSky = false,
+    this.figmaShiro = false,
+    this.figmaLandmark = false,
+    this.extraReview,
     required this.loading,
     required this.loadingMore,
     required this.error,
@@ -714,13 +1501,22 @@ class _VenueCatalogue extends StatelessWidget {
     required this.onSelected,
     required this.onToggleSaved,
     required this.onPrepareOffering,
+    required this.onNokDecrement,
   });
 
+  final TextEditingController searchController;
+  final ValueChanged<String> onSearch;
   final List<OfferingSummary> offerings;
   final List<DiscoveryDemoOffering> demoOfferings;
   final OfferingKind? selectedKind;
   final String? selectedDemoCategory;
   final bool isDemo;
+  final bool figmaFilmhouse;
+  final bool figmaNok;
+  final bool figmaSky;
+  final bool figmaShiro;
+  final bool figmaLandmark;
+  final String? extraReview;
   final bool loading;
   final bool loadingMore;
   final String? error;
@@ -732,10 +1528,31 @@ class _VenueCatalogue extends StatelessWidget {
   final ValueChanged<OfferingSummary> onSelected;
   final ValueChanged<OfferingSummary> onToggleSaved;
   final ValueChanged<OfferingSummary> onPrepareOffering;
+  final ValueChanged<OfferingSummary> onNokDecrement;
 
   @override
   Widget build(BuildContext context) {
-    final categories = isDemo
+    final categories = extraReview == 'ilashe'
+        ? const ['Access', 'Accommodation', 'Activities', 'Food', 'Packages']
+        : extraReview == 'club'
+        ? const ['Tables', 'Bottles', 'Food', 'Events', 'VIP']
+        : extraReview == 'park'
+        ? const ['Picnic', 'Events', 'Food', 'Kids Zone', 'Sports']
+        : extraReview == 'hardrock'
+        ? const ['Burgers', 'Wings', 'Cocktails', 'Sharers', 'Desserts']
+        : extraReview == 'silver'
+        ? const ['Now Showing', 'Coming Soon', 'VIP', 'Snacks', 'Drinks']
+        : figmaFilmhouse
+        ? const ['Now Showing', 'Coming Soon', 'IMAX', 'Snacks', 'Drinks']
+        : figmaNok
+        ? const ['Nigerian', 'Continental', 'Grills', 'Cocktails', 'Desserts']
+        : figmaSky
+        ? const ['Cocktails', 'Bottles', 'Bites', 'Tables', 'Events']
+        : figmaShiro
+        ? const ['Starters', 'Mains', 'Grills', 'Desserts', 'Drinks']
+        : figmaLandmark
+        ? const ['Access', 'Activities', 'Food', 'Drinks', 'Packages']
+        : isDemo
         ? demoOfferings
               .map((item) => item.menuCategory)
               .whereType<String>()
@@ -745,6 +1562,33 @@ class _VenueCatalogue extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (!isDemo) ...[
+          const Text(
+            'Menu & experiences',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: searchController,
+            textInputAction: TextInputAction.search,
+            onSubmitted: onSearch,
+            decoration: InputDecoration(
+              hintText: 'Search this menu',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: IconButton(
+                tooltip: 'Search venue menu',
+                icon: const Icon(Icons.arrow_forward),
+                onPressed: () => onSearch(searchController.text),
+              ),
+              filled: true,
+              fillColor: FajiColors.surface,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(15),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         SizedBox(
           height: 42,
           child: ListView(
@@ -788,14 +1632,56 @@ class _VenueCatalogue extends StatelessWidget {
             actionKey: const ValueKey('venue-catalogue-retry'),
           )
         else if (offerings.isEmpty)
-          const _CatalogueMessage(
-            message: 'No offerings are published for this selection yet.',
+          _CatalogueMessage(
+            message:
+                (figmaFilmhouse || extraReview == 'silver') &&
+                    selectedDemoCategory == 'Coming Soon'
+                ? 'No upcoming movies are listed yet.'
+                : 'No offerings are published for this selection yet.',
+            actionLabel:
+                (figmaFilmhouse ||
+                    figmaNok ||
+                    figmaSky ||
+                    figmaShiro ||
+                    figmaLandmark ||
+                    extraReview != null)
+                ? 'Show all'
+                : null,
+            onPressed:
+                (figmaFilmhouse ||
+                    figmaNok ||
+                    figmaSky ||
+                    figmaShiro ||
+                    figmaLandmark ||
+                    extraReview != null)
+                ? () => onDemoCategorySelected(null)
+                : null,
           )
         else ...[
           for (final offering in offerings)
             _CatalogueOfferingTile(
               offering: offering,
               isDemo: isDemo,
+              cinemaReview:
+                  figmaFilmhouse ||
+                  figmaLandmark ||
+                  extraReview == 'park' ||
+                  extraReview == 'silver' ||
+                  extraReview == 'ilashe' ||
+                  extraReview == 'club',
+              nokReview:
+                  figmaNok ||
+                  figmaSky ||
+                  figmaShiro ||
+                  extraReview == 'hardrock',
+              nokQuantity:
+                  (figmaNok ||
+                      figmaSky ||
+                      figmaShiro ||
+                      extraReview == 'hardrock')
+                  ? CustomerDemoCommerceState.instance.quantityFor(offering.id)
+                  : 0,
+              onNokDecrement: () => onNokDecrement(offering),
               isSaved: WishlistRepository.instance.isSaved(offering.id),
               onToggleSaved: () => onToggleSaved(offering),
               onPrepareOffering: () => onPrepareOffering(offering),
@@ -854,6 +1740,10 @@ class _CatalogueOfferingTile extends StatelessWidget {
   const _CatalogueOfferingTile({
     required this.offering,
     required this.isDemo,
+    this.cinemaReview = false,
+    this.nokReview = false,
+    this.nokQuantity = 0,
+    this.onNokDecrement,
     required this.isSaved,
     required this.onToggleSaved,
     required this.onPrepareOffering,
@@ -861,6 +1751,10 @@ class _CatalogueOfferingTile extends StatelessWidget {
   });
   final OfferingSummary offering;
   final bool isDemo;
+  final bool cinemaReview;
+  final bool nokReview;
+  final int nokQuantity;
+  final VoidCallback? onNokDecrement;
   final bool isSaved;
   final VoidCallback onToggleSaved;
   final VoidCallback onPrepareOffering;
@@ -872,7 +1766,12 @@ class _CatalogueOfferingTile extends StatelessWidget {
         ? DiscoveryDemoPlaceholders.offeringById(offering.id)
         : null;
     final media =
-        demo?.detail.media.where((item) => item.isSafeHttpsUrl).toList()
+        demo?.detail.media
+            .where(
+              (item) =>
+                  item.isSafeHttpsUrl || (item.assetPath?.isNotEmpty ?? false),
+            )
+            .toList()
           ?..sort((a, b) => a.position.compareTo(b.position));
     final price = offering.price;
     return Semantics(
@@ -958,28 +1857,109 @@ class _CatalogueOfferingTile extends StatelessWidget {
                       ),
                     ],
                     const SizedBox(height: 4),
-                    Text(
-                      offeringKindLabel(offering.kind),
-                      style: const TextStyle(
-                        color: FajiColors.textSecondary,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
+                    if (cinemaReview || nokReview)
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.celebration_outlined,
+                            size: 13,
+                            color: Color(demo?.demoTagColor ?? 0xfffa3f38),
+                          ),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              (demo?.demoTag ??
+                                      offeringKindLabel(offering.kind))
+                                  .replaceAll(' 🔥', ''),
+                              style: TextStyle(
+                                color: Color(demo?.demoTagColor ?? 0xfffa3f38),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    else
+                      Text(
+                        offeringKindLabel(offering.kind),
+                        style: const TextStyle(
+                          color: FajiColors.textSecondary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
                     const SizedBox(height: 6),
                     Text(
-                      price?.formatted ?? 'Price unavailable',
+                      ((cinemaReview || nokReview)
+                              ? price?.formatted.replaceFirst(
+                                  RegExp(r'\.00$'),
+                                  '',
+                                )
+                              : price?.formatted) ??
+                          'Price unavailable',
                       style: const TextStyle(
                         color: FajiColors.textPrimary,
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
+                    if ((cinemaReview || nokReview) && demo?.demoRating != null)
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.star_rounded,
+                            color: Color(0xffffc107),
+                            size: 12,
+                          ),
+                          const SizedBox(width: 3),
+                          Flexible(
+                            child: Text(
+                              '${demo!.demoRating} (${demo.demoReviewCount} Reviews)',
+                              style: const TextStyle(
+                                color: FajiColors.textSecondary,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              if (offering.kind == OfferingKind.service ||
+              if (nokReview)
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      key: ValueKey('nok-add-${offering.id}'),
+                      tooltip: 'Add ${offering.name}',
+                      onPressed: onPrepareOffering,
+                      icon: const Icon(
+                        Icons.add_circle_outline,
+                        color: FajiColors.primary,
+                      ),
+                    ),
+                    if (nokQuantity > 0) ...[
+                      Text(
+                        '$nokQuantity',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      IconButton(
+                        key: ValueKey('nok-remove-${offering.id}'),
+                        tooltip: 'Remove one ${offering.name}',
+                        onPressed: onNokDecrement,
+                        icon: const Icon(
+                          Icons.remove_circle_outline,
+                          color: FajiColors.primary,
+                        ),
+                      ),
+                    ],
+                  ],
+                )
+              else if (cinemaReview ||
+                  offering.kind == OfferingKind.service ||
                   offering.kind == OfferingKind.event ||
                   offering.kind == OfferingKind.package)
                 IconButton(
@@ -1035,10 +2015,18 @@ class _CatalogueMessage extends StatelessWidget {
 }
 
 class _VenueGallery extends StatefulWidget {
-  const _VenueGallery({required this.venue, this.saved = false, this.onSave});
+  const _VenueGallery({
+    required this.venue,
+    this.saved = false,
+    this.onSave,
+    this.onShare,
+    this.reviewMedia,
+  });
   final VenueDetail venue;
+  final List<DiscoveryMedia>? reviewMedia;
   final bool saved;
   final VoidCallback? onSave;
+  final VoidCallback? onShare;
 
   @override
   State<_VenueGallery> createState() => _VenueGalleryState();
@@ -1050,8 +2038,14 @@ class _VenueGalleryState extends State<_VenueGallery>
   int _index = 0;
   bool _active = true;
 
-  List<DiscoveryMedia> get _media =>
-      [...widget.venue.media]..sort((a, b) => a.position.compareTo(b.position));
+  List<DiscoveryMedia> get _media => [
+    ...?widget.reviewMedia,
+    if (widget.reviewMedia == null) ...[
+      ...widget.venue.media,
+      if (widget.venue.media.isEmpty && widget.venue.cover != null)
+        widget.venue.cover!,
+    ],
+  ]..sort((a, b) => a.position.compareTo(b.position));
 
   bool _autoplayAllowed() {
     final query = MediaQuery.maybeOf(context);
@@ -1074,7 +2068,9 @@ class _VenueGalleryState extends State<_VenueGallery>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _syncTimer());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncTimer();
+    });
   }
 
   @override
@@ -1136,12 +2132,14 @@ class _VenueGalleryState extends State<_VenueGallery>
                       duration: const Duration(milliseconds: 700),
                       switchInCurve: Curves.easeInOut,
                       switchOutCurve: Curves.easeInOut,
-                      child: DiscoveryMediaImage(
+                      child: SizedBox.expand(
                         key: ValueKey(media[_index].id),
-                        media: media[_index],
-                        semanticLabel: media[_index].alt.trim().isNotEmpty
-                            ? media[_index].alt
-                            : '${widget.venue.name} photo ${_index + 1}',
+                        child: DiscoveryMediaImage(
+                          media: media[_index],
+                          semanticLabel: media[_index].alt.trim().isNotEmpty
+                              ? media[_index].alt
+                              : '${widget.venue.name} photo ${_index + 1}',
+                        ),
                       ),
                     ),
             ),
@@ -1191,17 +2189,19 @@ class _VenueGalleryState extends State<_VenueGallery>
                 ),
                 const SizedBox(width: 8),
                 _HeroShareAction(
-                  onPressed: () => _showUnavailableAction(
-                    context,
-                    'Sharing is not available in this release.',
-                  ),
+                  onPressed:
+                      widget.onShare ??
+                      () => _showUnavailableAction(
+                        context,
+                        'Sharing is not available in this release.',
+                      ),
                 ),
               ],
             ),
           ),
           if (media.length > 1)
             Positioned(
-              bottom: 14,
+              bottom: 34,
               left: 20,
               right: 20,
               child: Semantics(
@@ -1317,8 +2317,10 @@ void _showUnavailableAction(BuildContext context, String message) {
 }
 
 class _Identity extends StatelessWidget {
-  const _Identity({required this.venue});
+  const _Identity({required this.venue, this.subtitle, this.avatarAsset});
+  final String? avatarAsset;
   final VenueDetail venue;
+  final String? subtitle;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -1331,7 +2333,12 @@ class _Identity extends StatelessWidget {
           border: Border.all(color: FajiColors.border),
           borderRadius: BorderRadius.circular(16),
         ),
-        child: venue.media.isEmpty
+        child: avatarAsset != null
+            ? ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: Image.asset(avatarAsset!, fit: BoxFit.cover),
+              )
+            : venue.media.isEmpty
             ? const Icon(Icons.storefront_outlined, color: FajiColors.primary)
             : ClipRRect(
                 borderRadius: BorderRadius.circular(14),
@@ -1358,10 +2365,11 @@ class _Identity extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
-            if (venue.businessName.trim().isNotEmpty &&
-                venue.businessName.trim() != venue.name.trim())
+            if (subtitle != null ||
+                (venue.businessName.trim().isNotEmpty &&
+                    venue.businessName.trim() != venue.name.trim()))
               Text(
-                venue.businessName,
+                subtitle ?? venue.businessName,
                 style: const TextStyle(
                   fontSize: 12,
                   color: FajiColors.textSecondary,
@@ -1377,13 +2385,78 @@ class _Identity extends StatelessWidget {
 }
 
 class _VenueStatusRow extends StatelessWidget {
-  const _VenueStatusRow({required this.venue, required this.demoPresentation});
+  const _VenueStatusRow({
+    required this.venue,
+    required this.demoPresentation,
+    this.figmaFilmhouse = false,
+    this.figmaNok = false,
+    this.figmaSky = false,
+    this.figmaShiro = false,
+    this.figmaLandmark = false,
+    this.extraReview,
+  });
 
   final VenueDetail venue;
   final DiscoveryDemoVenuePresentation? demoPresentation;
+  final bool figmaFilmhouse;
+  final bool figmaNok;
+  final bool figmaSky;
+  final bool figmaShiro;
+  final bool figmaLandmark;
+  final String? extraReview;
 
   @override
   Widget build(BuildContext context) {
+    if (figmaFilmhouse ||
+        figmaNok ||
+        figmaSky ||
+        figmaShiro ||
+        figmaLandmark ||
+        extraReview != null) {
+      return Row(
+        children: [
+          Icon(
+            Icons.verified_user_rounded,
+            color: FajiColors.primary,
+            size: 14,
+          ),
+          SizedBox(width: 5),
+          Text(
+            'Verified',
+            style: TextStyle(
+              color: FajiColors.primary,
+              fontWeight: FontWeight.w600,
+              fontSize: 13,
+            ),
+          ),
+          SizedBox(width: 7),
+          Text('|', style: TextStyle(color: FajiColors.textSecondary)),
+          SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              extraReview == 'ilashe'
+                  ? 'Open till 09:00 pm'
+                  : extraReview == 'club'
+                  ? 'Opens at 09:00 pm'
+                  : extraReview == 'park'
+                  ? 'Open till 07:00 pm'
+                  : extraReview == 'hardrock'
+                  ? 'Opens at 05:00 pm'
+                  : figmaShiro
+                  ? 'Open till 09:00 pm'
+                  : figmaLandmark
+                  ? 'Open till 08:00 pm'
+                  : figmaSky
+                  ? 'Open till 02:00 am'
+                  : figmaNok
+                  ? 'Open till 10:00 pm'
+                  : 'Open till 11:00 pm',
+              style: TextStyle(color: FajiColors.textSecondary, fontSize: 13),
+            ),
+          ),
+        ],
+      );
+    }
     final status =
         demoPresentation?.statusLabel ??
         (venue.hours.isEmpty ? null : 'Operating hours published');
@@ -1433,17 +2506,31 @@ class _VenueStatusRow extends StatelessWidget {
 }
 
 class _VenueStatistics extends StatelessWidget {
-  const _VenueStatistics({required this.venue, required this.demoPresentation});
+  const _VenueStatistics({
+    required this.venue,
+    required this.demoPresentation,
+    this.figmaFilmhouse = false,
+    this.figmaNok = false,
+    this.figmaSky = false,
+    this.figmaShiro = false,
+    this.figmaLandmark = false,
+    this.extraReview,
+  });
 
   final VenueDetail venue;
   final DiscoveryDemoVenuePresentation? demoPresentation;
+  final bool figmaFilmhouse;
+  final bool figmaNok;
+  final bool figmaSky;
+  final bool figmaShiro;
+  final bool figmaLandmark;
+  final String? extraReview;
 
   @override
   Widget build(BuildContext context) {
     final rating = venue.verifiedAverageRating;
     final priceGuide =
-        demoPresentation?.priceLabel.replaceFirst('Demo · ', '') ??
-        'Not published';
+        demoPresentation?.priceLabel.replaceFirst('Demo · ', '') ?? 'Not set';
     return Container(
       width: double.infinity,
       key: const ValueKey('venue-detail-statistics'),
@@ -1468,7 +2555,23 @@ class _VenueStatistics extends StatelessWidget {
                     const SizedBox(width: 4),
                     Flexible(
                       child: Text(
-                        rating?.toStringAsFixed(1) ?? '—',
+                        extraReview == 'ilashe'
+                            ? '4.9'
+                            : extraReview == 'club'
+                            ? '4.8'
+                            : extraReview == 'park' || extraReview == 'silver'
+                            ? '4.5'
+                            : extraReview == 'hardrock'
+                            ? '4.6'
+                            : figmaFilmhouse
+                            ? '4.6'
+                            : figmaNok
+                            ? '4.9'
+                            : figmaShiro
+                            ? '4.8'
+                            : (figmaSky || figmaLandmark)
+                            ? '4.7'
+                            : rating?.toStringAsFixed(1) ?? '—',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -1481,7 +2584,27 @@ class _VenueStatistics extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '(${venue.reviewCount} reviews)',
+                  extraReview == 'ilashe'
+                      ? '(1.4k Reviews)'
+                      : extraReview == 'club'
+                      ? '(1.2k Reviews)'
+                      : extraReview == 'park'
+                      ? '(890 Reviews)'
+                      : extraReview == 'hardrock'
+                      ? '(2.8k Reviews)'
+                      : extraReview == 'silver'
+                      ? '(7.2k Reviews)'
+                      : figmaFilmhouse
+                      ? '(5.1k Reviews)'
+                      : figmaNok
+                      ? '(3.1k Reviews)'
+                      : figmaShiro
+                      ? '(2.4k Reviews)'
+                      : figmaLandmark
+                      ? '(1.8k Reviews)'
+                      : figmaSky
+                      ? '(2.1k Reviews)'
+                      : '(${venue.reviewCount} reviews)',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -1495,13 +2618,50 @@ class _VenueStatistics extends StatelessWidget {
           Container(width: 1, height: 32, color: FajiColors.border),
           Expanded(
             child: _VenueStat(
-              value: demoPresentation?.reservationTimeValue ?? 'Not published',
+              value: figmaShiro
+                  ? '30-45min'
+                  : demoPresentation?.reservationTimeValue ?? 'Not set',
               label: demoPresentation?.reservationTimeLabel ?? 'Reserve time',
             ),
           ),
           Container(width: 1, height: 32, color: FajiColors.border),
           Expanded(
-            child: _VenueStat(value: priceGuide, label: 'Min. spend'),
+            child: _VenueStat(
+              value: extraReview == 'ilashe'
+                  ? '₦45k'
+                  : extraReview == 'club'
+                  ? 'Smart casual'
+                  : extraReview == 'park'
+                  ? '500+'
+                  : extraReview == 'silver'
+                  ? '₦3,000'
+                  : extraReview == 'hardrock'
+                  ? '₦15k'
+                  : figmaFilmhouse
+                  ? '₦3,500'
+                  : figmaNok
+                  ? '₦30k'
+                  : figmaShiro
+                  ? '₦25k'
+                  : figmaLandmark
+                  ? '12+'
+                  : figmaSky
+                  ? '360° skyline'
+                  : priceGuide,
+              label: extraReview == 'ilashe'
+                  ? 'Package from'
+                  : extraReview == 'club'
+                  ? 'Dress code'
+                  : extraReview == 'park'
+                  ? 'Capacity'
+                  : extraReview == 'silver' || figmaFilmhouse
+                  ? 'Ticket from'
+                  : figmaLandmark
+                  ? 'Activities'
+                  : figmaSky
+                  ? 'Views'
+                  : 'Min. spend',
+            ),
           ),
         ],
       ),
@@ -1522,7 +2682,7 @@ class _VenueStat extends StatelessWidget {
         Text(
           value,
           textAlign: TextAlign.center,
-          maxLines: 1,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
         ),
@@ -1539,9 +2699,82 @@ class _VenueStat extends StatelessWidget {
   );
 }
 
+// The merchant's published information stays available without recreating
+// the long bottom sections removed from the approved prototype.
+Future<void> _showVenueInformation(BuildContext context, VenueDetail venue) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (sheetContext) {
+        final hours = venue.hours.where((slot) =>
+            slot.weekday >= 1 && slot.weekday <= 7 &&
+            slot.opensMinute >= 0 && slot.opensMinute < 1440 &&
+            slot.closesMinute >= 0 && slot.closesMinute <= 1440 &&
+            slot.opensMinute != slot.closesMinute).toList()
+          ..sort((a, b) => a.weekday != b.weekday
+              ? a.weekday.compareTo(b.weekday)
+              : a.opensMinute.compareTo(b.opensMinute));
+        String time(int minute) => minute == 1440 ? '24:00' :
+            '${(minute ~/ 60).toString().padLeft(2, '0')}:${(minute % 60).toString().padLeft(2, '0')}';
+        const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheetContext).height * .75),
+            child: ListView(
+              shrinkWrap: true,
+              key: const ValueKey('live-venue-information-sheet'),
+              padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+              children: [
+                Row(children: [
+                  Expanded(child: Text('Venue information', style: Theme.of(sheetContext).textTheme.titleLarge)),
+                  IconButton(tooltip: 'Close venue information', onPressed: () => Navigator.pop(sheetContext), icon: const Icon(Icons.close)),
+                ]),
+                Text(venue.name, style: Theme.of(sheetContext).textTheme.titleMedium),
+                if (venue.summary.trim().isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Text(venue.summary),
+                ],
+                if (venue.address?.trim().isNotEmpty == true || venue.city.trim().isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  const Text('Address', style: TextStyle(fontWeight: FontWeight.w700)),
+                  SelectableText([venue.address, venue.city]
+                    .whereType<String>().where((part) => part.trim().isNotEmpty).join(', ')),
+                ],
+                if (venue.publicPhone?.trim().isNotEmpty == true) ...[
+                  const SizedBox(height: 14),
+                  const Text('Merchant contact', style: TextStyle(fontWeight: FontWeight.w700)),
+                  SelectableText(venue.publicPhone!),
+                ],
+                if (hours.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  const Text('Opening hours', style: TextStyle(fontWeight: FontWeight.w700)),
+                  if (venue.timezone.trim().isNotEmpty) Text('Local time: ${venue.timezone}'),
+                  for (final slot in hours)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text('${days[slot.weekday - 1]} · ${time(slot.opensMinute)} – ${time(slot.closesMinute)}${slot.closesMinute < slot.opensMinute ? ' (next day)' : ''}'),
+                    ),
+                ] else
+                  const Padding(padding: EdgeInsets.only(top: 14), child: Text('Opening hours have not been published.')),
+                const SizedBox(height: 12),
+                const Text('Information provided by the merchant. Confirm details directly when needed.', style: TextStyle(fontSize: 12)),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
 class _VenueReservationAction extends StatelessWidget {
-  const _VenueReservationAction({required this.label, required this.onPressed});
+  const _VenueReservationAction({
+    required this.label,
+    required this.onPressed,
+    this.detail,
+  });
   final String? label;
+  final String? detail;
   final VoidCallback onPressed;
 
   @override
@@ -1593,11 +2826,14 @@ class _VenueReservationAction extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    const Text(
-                      'Continue to prepare a selection. No reservation is submitted.',
+                    Text(
+                      detail ?? 'Continue to prepare a selection. No reservation is submitted.',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: Colors.white70, fontSize: 11),
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 11,
+                      ),
                     ),
                   ],
                 ),
@@ -1651,7 +2887,7 @@ class _VenueDemoPromotion extends StatelessWidget {
             children: [
               Text(
                 presentation.promotionTitle!,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontSize: 13,
@@ -1684,377 +2920,6 @@ class _VenueDemoPromotion extends StatelessWidget {
           child: const Text(
             'Book Now',
             style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-class _SectionHeading extends StatelessWidget {
-  const _SectionHeading(this.title);
-  final String title;
-
-  @override
-  Widget build(BuildContext context) => Text(
-    title,
-    style: const TextStyle(
-      fontFamily: FajiTypography.headingFamily,
-      fontSize: 18,
-      fontWeight: FontWeight.w800,
-      color: FajiColors.textPrimary,
-    ),
-  );
-}
-
-class _ContactSection extends StatelessWidget {
-  const _ContactSection({required this.venue});
-  final VenueDetail venue;
-
-  @override
-  Widget build(BuildContext context) {
-    final address = venue.address?.trim();
-    final phone = venue.publicPhone?.trim();
-    final hasAddress =
-        address != null && address.isNotEmpty || venue.city.trim().isNotEmpty;
-    if (!hasAddress && (phone == null || phone.isEmpty)) {
-      return const SizedBox.shrink();
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const _SectionHeading('Location & contact'),
-        const SizedBox(height: 10),
-        if (hasAddress)
-          _InformationRow(
-            icon: Icons.location_on_outlined,
-            text: [
-              if (address != null && address.isNotEmpty) address,
-              if (venue.city.trim().isNotEmpty && venue.city.trim() != address)
-                venue.city,
-            ].join(', '),
-          ),
-        if (phone != null && phone.isNotEmpty) ...[
-          if (hasAddress) const SizedBox(height: 8),
-          _InformationRow(icon: Icons.phone_outlined, text: phone),
-        ],
-      ],
-    );
-  }
-}
-
-class _InformationRow extends StatelessWidget {
-  const _InformationRow({required this.icon, required this.text});
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Icon(icon, color: FajiColors.primary, size: 19),
-      const SizedBox(width: 9),
-      Expanded(
-        child: Text(
-          text,
-          style: const TextStyle(
-            fontSize: 13,
-            height: 1.4,
-            color: FajiColors.textSecondary,
-          ),
-        ),
-      ),
-    ],
-  );
-}
-
-class _HoursSection extends StatelessWidget {
-  const _HoursSection({required this.venue});
-  final VenueDetail venue;
-
-  @override
-  Widget build(BuildContext context) {
-    final intervals = <int, List<String>>{};
-    final sortedHours = [...venue.hours]
-      ..sort((a, b) {
-        final dayOrder = a.weekday.compareTo(b.weekday);
-        return dayOrder != 0
-            ? dayOrder
-            : a.opensMinute.compareTo(b.opensMinute);
-      });
-    for (final hours in sortedHours) {
-      if (hours.weekday < 0 ||
-          hours.weekday > 6 ||
-          hours.opensMinute < 0 ||
-          hours.opensMinute > 1439 ||
-          hours.closesMinute < 1 ||
-          hours.closesMinute > 1440 ||
-          hours.opensMinute >= hours.closesMinute) {
-        continue;
-      }
-      (intervals[hours.weekday] ??= []).add(
-        '${_formatTime(hours.opensMinute)} – ${_formatTime(hours.closesMinute)}',
-      );
-    }
-    final hasInvalid =
-        venue.hours.length >
-        intervals.values.fold<int>(0, (n, rows) => n + rows.length);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const _SectionHeading('Opening hours'),
-        const SizedBox(height: 10),
-        if (intervals.isEmpty)
-          Text(
-            hasInvalid
-                ? 'Hours could not be displayed.'
-                : 'Operating hours are not available.',
-            style: const TextStyle(
-              color: FajiColors.textSecondary,
-              fontSize: 13,
-            ),
-          )
-        else
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              color: FajiColors.background,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Column(
-              children: [
-                for (final day in intervals.keys.toList()..sort())
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(
-                          width: 100,
-                          child: Text(
-                            'Day $day',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: Text(
-                            intervals[day]!.join('\n'),
-                            textAlign: TextAlign.end,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: FajiColors.textSecondary,
-                              height: 1.45,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        if (venue.timezone.trim().isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Text(
-            'Times shown in ${venue.timezone}.',
-            style: const TextStyle(
-              color: FajiColors.textSecondary,
-              fontSize: 11,
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  static String _formatTime(int minutes) {
-    final hour = minutes ~/ 60;
-    final minute = minutes % 60;
-    final normalized = hour % 12 == 0 ? 12 : hour % 12;
-    return '$normalized:${minute.toString().padLeft(2, '0')} ${hour >= 12 && hour < 24 ? 'PM' : 'AM'}';
-  }
-}
-
-class _ReviewsSection extends StatelessWidget {
-  const _ReviewsSection({
-    required this.reviews,
-    required this.loading,
-    required this.loadingMore,
-    required this.error,
-    required this.hasMore,
-    required this.onRetry,
-    required this.onLoadMore,
-    required this.totalCount,
-  });
-  final List<VenueReview> reviews;
-  final bool loading;
-  final bool loadingMore;
-  final String? error;
-  final bool hasMore;
-  final VoidCallback onRetry;
-  final VoidCallback onLoadMore;
-  final int totalCount;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      _SectionHeading('Reviews${totalCount > 0 ? ' ($totalCount)' : ''}'),
-      const SizedBox(height: 10),
-      if (loading)
-        const Center(
-          child: Padding(
-            padding: EdgeInsets.all(20),
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-        )
-      else if (error != null && reviews.isEmpty)
-        _InlineError(
-          message: error!,
-          onRetry: onRetry,
-          retryKey: const ValueKey('venue-reviews-retry'),
-        )
-      else if (reviews.isEmpty)
-        const Text(
-          'No public reviews yet.',
-          style: TextStyle(color: FajiColors.textSecondary, fontSize: 13),
-        )
-      else ...[
-        for (final review in reviews) _ReviewCard(review: review),
-        if (error != null)
-          _InlineError(
-            message: error!,
-            onRetry: onRetry,
-            retryKey: const ValueKey('venue-reviews-retry'),
-          ),
-        if (hasMore)
-          Center(
-            child: TextButton.icon(
-              onPressed: loadingMore ? null : onLoadMore,
-              icon: loadingMore
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.expand_more),
-              label: Text(loadingMore ? 'Loading…' : 'Load more reviews'),
-            ),
-          ),
-      ],
-    ],
-  );
-}
-
-class _ReviewCard extends StatelessWidget {
-  const _ReviewCard({required this.review});
-  final VenueReview review;
-
-  @override
-  Widget build(BuildContext context) {
-    final date = DateTime.tryParse(review.createdAt)?.toLocal();
-    final dateLabel = date == null
-        ? ''
-        : '${date.day}/${date.month}/${date.year}';
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: FajiColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: FajiColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  review.author.trim().isEmpty ? 'Customer' : review.author,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              const Icon(
-                Icons.star_rounded,
-                size: 16,
-                color: Color(0xFFFFC107),
-              ),
-              const SizedBox(width: 3),
-              Text(
-                '${review.rating}',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-          if (dateLabel.isNotEmpty) ...[
-            const SizedBox(height: 3),
-            Text(
-              dateLabel,
-              style: const TextStyle(
-                fontSize: 11,
-                color: FajiColors.textSecondary,
-              ),
-            ),
-          ],
-          if (review.body.trim().isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(
-              review.body.trim(),
-              style: const TextStyle(
-                fontSize: 13,
-                height: 1.45,
-                color: FajiColors.textSecondary,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _InlineError extends StatelessWidget {
-  const _InlineError({
-    required this.message,
-    required this.onRetry,
-    required this.retryKey,
-  });
-  final String message;
-  final VoidCallback onRetry;
-  final Key retryKey;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: FajiColors.secondary,
-      borderRadius: BorderRadius.circular(14),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          message,
-          style: const TextStyle(color: FajiColors.textSecondary, fontSize: 13),
-        ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(
-            key: retryKey,
-            onPressed: onRetry,
-            child: const Text('Retry'),
           ),
         ),
       ],

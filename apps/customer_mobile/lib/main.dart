@@ -1,5 +1,4 @@
 import 'package:faji_flutter_core/better_auth.dart';
-import 'package:faji_flutter_core/security_screen.dart';
 import 'package:faji_flutter_core/auth_screen.dart';
 import 'package:faji_business/core/config.dart';
 
@@ -8,8 +7,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'core/theme/faji_theme.dart';
+import 'features/profile/application/customer_theme_preferences.dart';
 import 'features/legal/presentation/legal_document_screen.dart';
 import 'features/legal/presentation/legal_routes.dart';
+import 'features/auth/presentation/screens/customer_authenticator_screen.dart';
 import 'features/auth/application/auth_controller.dart';
 import 'features/auth/data/customer_auth_composition.dart';
 import 'features/auth/domain/auth_session.dart';
@@ -36,6 +37,7 @@ import 'features/home/data/models/discovery_presentations.dart';
 import 'features/commerce/data/customer_demo_commerce_state.dart';
 import 'features/commerce/presentation/screens/delivery_restaurant_screen.dart';
 import 'features/commerce/presentation/screens/delivery_cart_screen.dart';
+import 'features/commerce/presentation/screens/nok_review_cart_screen.dart';
 import 'features/commerce/presentation/screens/checkout_screen.dart';
 import 'features/commerce/presentation/screens/confirmation_screen.dart';
 import 'features/commerce/presentation/screens/order_tracking_screen.dart';
@@ -45,6 +47,8 @@ import 'features/commerce/presentation/screens/cart_screen.dart';
 import 'features/commerce/presentation/screens/global_cart_screen.dart';
 import 'features/customer_activity_screens.dart';
 import 'features/customer_transactions_screens.dart';
+import 'features/orders/presentation/customer_order_tracking_screen.dart';
+import 'features/payments/presentation/customer_live_checkout_screen.dart';
 import 'features/home/presentation/screens/customer_prototype_screens.dart';
 import 'features/customer_app_services.dart';
 import 'features/wishlist/data/repositories/wishlist_repository.dart';
@@ -96,6 +100,7 @@ class _FajiAppState extends State<FajiApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    unawaited(CustomerThemePreferences.instance.load());
     // Tests and previews without platform composition fail closed.
     _auth =
         widget.authController ?? AuthController(createCustomerAuthRepository());
@@ -218,130 +223,196 @@ class _FajiAppState extends State<FajiApp> with WidgetsBindingObserver {
     controller: _auth,
     child: CustomerServicesScope(
       services: _services,
-      child: MaterialApp(
-        title: 'Faji',
-        debugShowCheckedModeBanner: false,
-        navigatorKey: navigatorKey,
-        theme: FajiTheme.light,
-        themeMode: ThemeMode.light,
-        builder: (context, child) => ListenableBuilder(
-          listenable: _auth,
-          builder: (context, _) => Stack(
-            fit: StackFit.expand,
-            children: [
-              ?child,
-              if (_auth.isRevalidating || _accessTransitioning)
-                const ColoredBox(
-                  color: Colors.white,
-                  child: SafeArea(
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          CircularProgressIndicator(),
-                          SizedBox(height: 12),
-                          Text('Checking your session…'),
-                        ],
+      child: ValueListenableBuilder<ThemeMode>(
+        valueListenable: CustomerThemePreferences.instance,
+        builder: (context, mode, _) => MaterialApp(
+          title: 'Faji',
+          debugShowCheckedModeBanner: false,
+          navigatorKey: navigatorKey,
+          theme: FajiTheme.light,
+          darkTheme: FajiTheme.dark,
+          themeMode: mode,
+          builder: (context, child) => ListenableBuilder(
+            listenable: _auth,
+            builder: (context, _) => Stack(
+              fit: StackFit.expand,
+              children: [
+                ?child,
+                if (_auth.isRevalidating || _accessTransitioning)
+                  const ColoredBox(
+                    color: Colors.white,
+                    child: SafeArea(
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CircularProgressIndicator(),
+                            SizedBox(height: 12),
+                            Text('Checking your session…'),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
-        ),
-        home: SplashScreen(
-          onFinish: () {
-            _splashFinished = true;
-            _finishStartupWhenReady();
+          home: SplashScreen(
+            onFinish: () {
+              _splashFinished = true;
+              _finishStartupWhenReady();
+            },
+          ),
+          routes: {
+            '/account-recovery': (_) => DeferredAuthFeatures.enabled
+                ? FajiAuthScreen(
+                    client: FajiAuthClient(
+                      baseUrl: const String.fromEnvironment('API_BASE_URL'),
+                    ),
+                    onAuthenticated: () => _auth.restore(),
+                  )
+                : const DeferredAuthFeaturesScreen(
+                    title: 'Account recovery',
+                    message: 'Password recovery, phone sign-in and reset are paused during development.',
+                  ),
+            FajiRoutes.termsOfService: (_) => const TermsOfServiceScreen(),
+            FajiRoutes.privacyPolicy: (_) => const PrivacyPolicyScreen(),
+            FajiRoutes.onboarding: (_) => const OnboardingScreen(),
+            FajiRoutes.roleSelection: (_) => const RoleSelectionScreen(),
+            FajiRoutes.businessLogin: (_) =>
+                BusinessLoginScreen(config: widget.businessConfig),
+            FajiRoutes.rideLogin: (_) => const RideLoginScreen(),
+            FajiRoutes.forgotPassword: (_) => const ForgotPasswordScreen(),
+          },
+          onGenerateRoute: (settings) {
+            if (settings.name == FajiRoutes.userLogin) {
+              return _customerLoginRoute(settings.arguments);
+            }
+            final protected = _customerDestination(settings.name);
+            if (protected != null) {
+              final validArguments = CustomerDestination.validateArguments(
+                settings.name,
+                settings.arguments,
+              );
+              final destination = CustomerDestination.validate(settings.name);
+              final loginIntent =
+                  validArguments &&
+                      (settings.name == CustomerDestination.venueDetail ||
+                          settings.name == CustomerDestination.offeringDetail ||
+                          settings.name == CustomerDestination.selectionHandoff)
+                  ? settings.arguments
+                  : destination;
+              if (validArguments &&
+                  !_auth.canAccessCustomer &&
+                  _auth.state.status != AuthStatus.authenticated) {
+                return _customerLoginRoute(loginIntent);
+              }
+              return MaterialPageRoute<void>(
+                settings: RouteSettings(name: settings.name),
+                builder: (_) => CustomerAccessGate(
+                  controller: _auth,
+                  builder: (_) => validArguments
+                      ? settings.name == CustomerDestination.venueDetail
+                            ? _venueDestinationScreen(
+                                settings.arguments! as CustomerVenueDestination,
+                              )
+                            : settings.name ==
+                                  CustomerDestination.offeringDetail
+                            ? _offeringDestinationScreen(
+                                settings.arguments!
+                                    as CustomerOfferingDestination,
+                              )
+                            : settings.name ==
+                                  CustomerDestination.selectionHandoff
+                            ? CustomerSelectionHandoffScreen(
+                                handoff:
+                                    settings.arguments!
+                                        as CustomerSelectionHandoff,
+                              )
+                            : CustomerDestination.commerce.contains(
+                                settings.name,
+                              )
+                            ? _customerCommerceDestination(
+                                settings.name!,
+                                arguments: settings.arguments,
+                              )
+                            : protected
+                      : const _DestinationUnavailableScreen(),
+                  deniedBuilder: (_) => const _CustomerAccessDeniedScreen(),
+                ),
+              );
+            }
+            return null;
           },
         ),
-        routes: {
-          '/account-recovery': (_) => DeferredAuthFeatures.enabled
-              ? FajiAuthScreen(
-                  client: FajiAuthClient(
-                    baseUrl: const String.fromEnvironment('API_BASE_URL'),
-                  ),
-                  onAuthenticated: () => _auth.restore(),
-                )
-              : const DeferredAuthFeaturesScreen(
-                  title: 'Account recovery',
-                  message: 'Password recovery, phone sign-in and reset are paused during development.',
-                ),
-          FajiRoutes.termsOfService: (_) => const TermsOfServiceScreen(),
-          FajiRoutes.privacyPolicy: (_) => const PrivacyPolicyScreen(),
-          FajiRoutes.onboarding: (_) => const OnboardingScreen(),
-          FajiRoutes.roleSelection: (_) => const RoleSelectionScreen(),
-          FajiRoutes.businessLogin: (_) =>
-              BusinessLoginScreen(config: widget.businessConfig),
-          FajiRoutes.rideLogin: (_) => const RideLoginScreen(),
-          FajiRoutes.forgotPassword: (_) => const ForgotPasswordScreen(),
-        },
-        onGenerateRoute: (settings) {
-          if (settings.name == FajiRoutes.userLogin) {
-            return _customerLoginRoute(settings.arguments);
-          }
-          final protected = _customerDestination(settings.name);
-          if (protected != null) {
-            final validArguments = CustomerDestination.validateArguments(
-              settings.name,
-              settings.arguments,
-            );
-            final destination = CustomerDestination.validate(settings.name);
-            final loginIntent =
-                validArguments &&
-                    (settings.name == CustomerDestination.venueDetail ||
-                        settings.name == CustomerDestination.offeringDetail ||
-                        settings.name == CustomerDestination.selectionHandoff)
-                ? settings.arguments
-                : destination;
-            if (validArguments &&
-                !_auth.canAccessCustomer &&
-                _auth.state.status != AuthStatus.authenticated) {
-              return _customerLoginRoute(loginIntent);
-            }
-            return MaterialPageRoute<void>(
-              settings: RouteSettings(name: settings.name),
-              builder: (_) => CustomerAccessGate(
-                controller: _auth,
-                builder: (_) => validArguments
-                    ? settings.name == CustomerDestination.venueDetail
-                          ? _venueDestinationScreen(
-                              settings.arguments! as CustomerVenueDestination,
-                            )
-                          : settings.name == CustomerDestination.offeringDetail
-                          ? _offeringDestinationScreen(
-                              settings.arguments!
-                                  as CustomerOfferingDestination,
-                            )
-                          : settings.name ==
-                                CustomerDestination.selectionHandoff
-                          ? CustomerSelectionHandoffScreen(
-                              handoff:
-                                  settings.arguments!
-                                      as CustomerSelectionHandoff,
-                            )
-                          : CustomerDestination.commerce.contains(settings.name)
-                          ? _customerCommerceDestination(settings.name!)
-                          : protected
-                    : const _DestinationUnavailableScreen(),
-                deniedBuilder: (_) => const _CustomerAccessDeniedScreen(),
-              ),
-            );
-          }
-          return null;
-        },
       ),
     ),
   );
 }
 
-Widget _customerCommerceDestination(String name) => Builder(
+Widget _customerCommerceDestination(
+  String name, {
+  Object? arguments,
+}) => Builder(
   builder: (context) {
-    if (name == CustomerDestination.cart &&
-        CustomerServicesScope.maybeOf(context) != null) {
+    final demo = CustomerDemoCommerceState.instance;
+    final previewCart =
+        DiscoveryDemoConfiguration.development.isFigmaHomeReview &&
+        (demo.lines.isNotEmpty ||
+            demo.nokLines.isNotEmpty ||
+            demo.skyLines.isNotEmpty ||
+            demo.shiroLines.isNotEmpty ||
+            demo.hardRockLines.isNotEmpty);
+    if ((name == CustomerDestination.cart ||
+            name == CustomerDestination.globalCart ||
+            name == CustomerDestination.deliveryCart) &&
+        CustomerServicesScope.maybeOf(context) != null &&
+        !previewCart) {
       return const CustomerCartScreen();
     }
-    if (name == CustomerDestination.orders) return const CustomerOrdersScreen();
+    if (name == CustomerDestination.checkout &&
+        arguments is CustomerLiveCheckoutDestination) {
+      final services = CustomerServicesScope.maybeOf(context);
+      final subject = services?.subject;
+      if (services == null || subject == null || !arguments.isValid) {
+        return const _DestinationUnavailableScreen();
+      }
+      return CustomerLiveCheckoutScreen(
+        cart: services.cart,
+        orders: services.orders,
+        payments: services.payments,
+        subject: subject,
+        branchId: arguments.branchId,
+      );
+    }
+    if (name == CustomerDestination.orderTracking) {
+      final services = CustomerServicesScope.maybeOf(context);
+      if (services != null) {
+        final subject = services.subject;
+        if (arguments is CustomerOrderTrackingDestination &&
+            arguments.isValid &&
+            subject != null) {
+          return CustomerOrderTrackingScreen(
+            controller: services.orders,
+            subject: subject,
+            orderId: arguments.orderId,
+          );
+        }
+        return const CustomerOrdersScreen();
+      }
+      if (arguments is CustomerOrderTrackingDestination) {
+        return const _DestinationUnavailableScreen();
+      }
+    }
+    if (name == CustomerDestination.orders) {
+      final live = CustomerServicesScope.maybeOf(context)?.orders;
+      if (DiscoveryDemoConfiguration.development.isFigmaHomeReview &&
+          demo.nokOrders.isNotEmpty &&
+          (live == null || live.history.isEmpty)) {
+        return const NokReviewOrdersScreen();
+      }
+      return const CustomerOrdersScreen();
+    }
     if (name == CustomerDestination.savedPlans) {
       return const CustomerSavedPlansScreen();
     }
@@ -356,13 +427,27 @@ Widget _customerCommerceDestination(String name) => Builder(
     void openCheckout(int total, {DateTime? date, String? time, int? guests}) =>
         navigator.pushNamed<void>(
           CustomerDestination.checkout,
-          arguments: <String, Object>{
-            'total': total,
-            'date': ?date,
-            'time': ?time,
-            'guests': ?guests,
-          },
+          arguments: CustomerCheckoutPreviewArguments(
+            totalNaira: total,
+            bookingDate: date,
+            bookingTime: time,
+            guests: guests,
+          ),
         );
+    if (name == CustomerDestination.checkout) {
+      final preview = CustomerCheckoutPreviewArguments.tryParse(arguments);
+      if (preview == null) return const _DestinationUnavailableScreen();
+      return CheckoutScreen(
+        totalNaira: preview.totalNaira,
+        bookingDate: preview.bookingDate,
+        bookingTime: preview.bookingTime,
+        guests: preview.guests,
+        demoPreviewEnabled: DiscoveryDemoConfiguration.development.isEnabled,
+        onBack: () => navigator.maybePop(),
+        onPreviewConfirmation: (_) =>
+            navigator.pushNamed<void>(CustomerDestination.confirmation),
+      );
+    }
     return switch (name) {
       CustomerDestination.reservation => ReservationScreen(
         onBack: () => navigator.maybePop(),
@@ -383,16 +468,10 @@ Widget _customerCommerceDestination(String name) => Builder(
       CustomerDestination.deliveryCart => DeliveryCartScreen(
         onBack: () => navigator.maybePop(),
         onCheckout: () => openCheckout(cart.subtotalNaira + 500),
-      ),
-      CustomerDestination.checkout => CheckoutScreen(
-        totalNaira: settingsTotal(context),
-        bookingDate: settingsBookingDate(context),
-        bookingTime: settingsBookingTime(context),
-        guests: settingsGuests(context),
-        demoPreviewEnabled: DiscoveryDemoConfiguration.development.isEnabled,
-        onBack: () => navigator.maybePop(),
-        onPreviewConfirmation: (_) =>
-            navigator.pushNamed<void>(CustomerDestination.confirmation),
+        onReviewCheckout:
+            DiscoveryDemoConfiguration.development.isFigmaHomeReview
+            ? (selection) => _openDeliveryReviewCheckout(context, selection)
+            : null,
       ),
       CustomerDestination.confirmation => ConfirmationScreen(
         demoTicketPreviewEnabled:
@@ -405,7 +484,10 @@ Widget _customerCommerceDestination(String name) => Builder(
             navigator.pushNamed<void>(CustomerDestination.myTickets),
       ),
       CustomerDestination.myTickets => const CustomerTicketsScreen(),
-      CustomerDestination.orders => const CustomerOrdersScreen(),
+      CustomerDestination.orders =>
+        DiscoveryDemoConfiguration.development.isFigmaHomeReview
+            ? const NokReviewOrdersScreen()
+            : const CustomerOrdersScreen(),
       CustomerDestination.savedPlans => const CustomerSavedPlansScreen(),
       CustomerDestination.orderTracking => OrderTrackingScreen(
         onBack: () => navigator.maybePop(),
@@ -424,35 +506,61 @@ Widget _offeringDestinationScreen(CustomerOfferingDestination destination) {
   return OfferingDetailScreen(destination: destination);
 }
 
-int settingsTotal(BuildContext context) {
-  final route = ModalRoute.of(context);
-  final args = route?.settings.arguments;
-  return args is int
-      ? args
-      : args is Map<String, Object> && args['total'] is int
-      ? args['total']! as int
-      : CustomerDemoCommerceState.instance.subtotalNaira + 500;
-}
-
-DateTime? settingsBookingDate(BuildContext context) {
-  final args = ModalRoute.of(context)?.settings.arguments;
-  return args is Map<String, Object> && args['date'] is DateTime
-      ? args['date']! as DateTime
-      : null;
-}
-
-String? settingsBookingTime(BuildContext context) {
-  final args = ModalRoute.of(context)?.settings.arguments;
-  return args is Map<String, Object> && args['time'] is String
-      ? args['time']! as String
-      : null;
-}
-
-int? settingsGuests(BuildContext context) {
-  final args = ModalRoute.of(context)?.settings.arguments;
-  return args is Map<String, Object> && args['guests'] is int
-      ? args['guests']! as int
-      : null;
+void _openDeliveryReviewCheckout(
+  BuildContext context,
+  DeliveryCheckoutSelection selection,
+) {
+  final store = CustomerDemoCommerceState.instance;
+  final owner = store.accountSubject;
+  if (owner == null ||
+      !DiscoveryDemoConfiguration.development.isFigmaHomeReview ||
+      AuthScope.maybeOf(context)?.state.session?.subject != owner) {
+    return;
+  }
+  final nav = Navigator.of(context);
+  var submitted = false;
+  final quantities = <String, int>{};
+  for (final line in selection.lines) {
+    quantities.update(
+      line.item.name,
+      (q) => q + line.quantity,
+      ifAbsent: () => line.quantity,
+    );
+  }
+  nav.push<void>(
+    MaterialPageRoute(
+      builder: (ctx) => CheckoutScreen(
+        deliveryReview: true,
+        deliveryAddress: selection.address,
+        deliveryLines: quantities,
+        deliveryFeeNaira: selection.deliveryFeeNaira,
+        totalNaira: selection.totalNaira,
+        merchantName: "Domino's Pizza",
+        locationLabel: 'Surulere, Lagos',
+        imageAsset: 'assets/home_images/photo-1513104890138-7c749659a591.jpg',
+        onBack: () => nav.maybePop(),
+        onPreviewConfirmation: (preview) {
+          if (submitted ||
+              store.accountSubject != owner ||
+              AuthScope.maybeOf(ctx)?.state.session?.subject != owner) {
+            return;
+          }
+          final order = NokReviewOrder(
+            lines: selection.lines,
+            totalNaira: preview.totalNaira,
+            delivery: true,
+          );
+          if (!store.recordNokOrder(order)) return;
+          submitted = true;
+          nav.pushReplacement<void, void>(
+            MaterialPageRoute(
+              builder: (_) => NokReviewOrderTracking(order: order),
+            ),
+          );
+        },
+      ),
+    ),
+  );
 }
 
 Widget _venueDestinationScreen(CustomerVenueDestination destination) {
@@ -465,6 +573,11 @@ Widget _venueDestinationScreen(CustomerVenueDestination destination) {
           MaterialPageRoute(
             builder: (_) => DeliveryCartScreen(
               onBack: () => Navigator.of(context).maybePop(),
+              onReviewCheckout:
+                  DiscoveryDemoConfiguration.development.isFigmaHomeReview
+                  ? (selection) =>
+                        _openDeliveryReviewCheckout(context, selection)
+                  : null,
               onCheckout: () => Navigator.of(context).push<void>(
                 MaterialPageRoute(
                   builder: (_) => CheckoutScreen(
@@ -564,17 +677,7 @@ Widget? _customerDestination(String? name) => switch (name) {
   CustomerDestination.orders => const SizedBox.shrink(),
   CustomerDestination.savedPlans => const SizedBox.shrink(),
   CustomerDestination.orderTracking => const SizedBox.shrink(),
-  '/account-security' =>
-    DeferredAuthFeatures.enabled
-        ? FajiSecurityScreen(
-            client: FajiAuthClient(
-              baseUrl: const String.fromEnvironment('API_BASE_URL'),
-            ),
-          )
-        : const DeferredAuthFeaturesScreen(
-            title: 'Account security',
-            message: 'Multi-factor authentication and phone verification are temporarily paused.',
-          ),
+  '/account-security' => const CustomerAuthenticatorScreen(),
   _ => null,
 };
 

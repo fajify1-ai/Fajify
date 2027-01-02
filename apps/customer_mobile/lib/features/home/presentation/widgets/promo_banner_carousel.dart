@@ -26,6 +26,7 @@ class PromoBannerCarousel extends StatefulWidget {
 class _PromoBannerCarouselState extends State<PromoBannerCarousel>
     with WidgetsBindingObserver {
   Timer? _autoplayTimer;
+  Timer? _transitionTimer;
   int _currentPage = 0;
   double _dragStartX = 0;
   bool _animating = false;
@@ -80,6 +81,7 @@ class _PromoBannerCarouselState extends State<PromoBannerCarousel>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _autoplayTimer?.cancel();
+    _transitionTimer?.cancel();
     super.dispose();
   }
 
@@ -88,6 +90,7 @@ class _PromoBannerCarouselState extends State<PromoBannerCarousel>
     if (widget.items.isEmpty) {
       return const SizedBox(key: ValueKey('promo-carousel-empty'), height: 130);
     }
+    final renderedPromo = widget.items[_currentPage];
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final height = (130 * textScale).clamp(130.0, 210.0).toDouble();
     return Semantics(
@@ -120,7 +123,7 @@ class _PromoBannerCarouselState extends State<PromoBannerCarousel>
                   duration: const Duration(milliseconds: 320),
                   curve: Curves.ease,
                   child: _PromoSlide(
-                    promo: widget.items[_currentPage],
+                    promo: renderedPromo,
                     slideIndex: _currentPage,
                     currentPage: _currentPage,
                     pageCount: widget.items.length,
@@ -129,7 +132,12 @@ class _PromoBannerCarouselState extends State<PromoBannerCarousel>
                         ? null
                         : () {
                             HapticFeedback.lightImpact();
-                            widget.onCtaPressed!(widget.items[_currentPage]);
+                            // Tapping the visible banner wins over a pending
+                            // automatic transition. Return to the same banner.
+                            _transitionTimer?.cancel();
+                            _transitionTimer = null;
+                            if (_animating) setState(() => _animating = false);
+                            widget.onCtaPressed!(renderedPromo);
                           },
                   ),
                 ),
@@ -160,10 +168,11 @@ class _PromoBannerCarouselState extends State<PromoBannerCarousel>
       setState(() => _currentPage = page);
     } else {
       setState(() => _animating = true);
-      Future<void>.delayed(const Duration(milliseconds: 300), () {
+      _transitionTimer = Timer(const Duration(milliseconds: 300), () {
+        _transitionTimer = null;
         if (!mounted) return;
         setState(() {
-          _currentPage = page;
+          if (page < widget.items.length) _currentPage = page;
           _animating = false;
         });
       });
@@ -254,63 +263,77 @@ class _PromoSlide extends StatelessWidget {
                   ),
                   if (promo.ctaText.trim().isNotEmpty) ...[
                     const SizedBox(width: 10),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        FilledButton(
-                          key: ValueKey('promo-cta-${promo.id}'),
-                          onPressed: onTap,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: Color(promo.accentColor),
-                            foregroundColor: Colors.white,
-                            minimumSize: const Size(48, 29),
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            shape: const StadiumBorder(),
-                          ),
-                          child: Text(
-                            promo.ctaText,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth:
+                            (MediaQuery.sizeOf(context).width
+                                    .clamp(0.0, 430.0) -
+                                72) *
+                            .47,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          FilledButton(
+                            key: ValueKey('promo-cta-${promo.id}'),
+                            onPressed: onTap,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: Color(promo.accentColor),
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size(48, 29),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              shape: const StadiumBorder(),
+                            ),
+                            child: Text(
+                              promo.ctaText,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
-                        ),
-                        if (pageCount > 1 && slideIndex == currentPage) ...[
-                          const SizedBox(height: 6),
-                          Semantics(
-                            key: const ValueKey('promo-page-indicator'),
-                            label: 'Slide ${currentPage + 1} of $pageCount',
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: List.generate(
-                                pageCount,
-                                (index) => Semantics(
-                                  button: true,
-                                  selected: index == currentPage,
-                                  label: 'Show promotion ${index + 1}',
-                                  child: InkWell(
-                                    onTap: () => onPageSelected(index),
-                                    customBorder: const StadiumBorder(),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(4),
-                                      child: AnimatedContainer(
-                                        duration:
-                                            MediaQuery.disableAnimationsOf(
-                                              context,
-                                            )
-                                            ? Duration.zero
-                                            : const Duration(milliseconds: 300),
-                                        width: index == currentPage ? 14 : 4,
-                                        height: 4,
-                                        decoration: BoxDecoration(
-                                          color: index == currentPage
-                                              ? Colors.white
-                                              : Colors.white54,
-                                          borderRadius: BorderRadius.circular(
-                                            8,
+                          if (pageCount > 1 && slideIndex == currentPage) ...[
+                            const SizedBox(height: 6),
+                            Semantics(
+                              key: const ValueKey('promo-page-indicator'),
+                              label: 'Slide ${currentPage + 1} of $pageCount',
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: List.generate(
+                                  pageCount,
+                                  (index) => Semantics(
+                                    button: true,
+                                    selected: index == currentPage,
+                                    label: 'Show promotion ${index + 1}',
+                                    child: InkWell(
+                                      onTap: () => onPageSelected(index),
+                                      customBorder: const StadiumBorder(),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(4),
+                                        child: AnimatedContainer(
+                                          duration:
+                                              MediaQuery.disableAnimationsOf(
+                                                context,
+                                              )
+                                              ? Duration.zero
+                                              : const Duration(
+                                                  milliseconds: 300,
+                                                ),
+                                          width: index == currentPage ? 14 : 4,
+                                          height: 4,
+                                          decoration: BoxDecoration(
+                                            color: index == currentPage
+                                                ? Colors.white
+                                                : Colors.white54,
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -319,9 +342,9 @@ class _PromoSlide extends StatelessWidget {
                                 ),
                               ),
                             ),
-                          ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ],
                 ],

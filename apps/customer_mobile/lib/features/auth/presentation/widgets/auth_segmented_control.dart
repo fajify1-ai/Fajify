@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/faji_colors.dart';
 import '../../../../core/theme/faji_tokens.dart';
+import '../../../../core/theme/faji_typography.dart';
 
 class AuthSegmentedControl extends StatelessWidget {
   const AuthSegmentedControl({
@@ -98,6 +99,7 @@ class _Tab extends StatelessWidget {
           child: AnimatedDefaultTextStyle(
             duration: FajiMotion.fast,
             style: TextStyle(
+              fontFamily: FajiTypography.bodyFamily,
               color: enabled
                   ? (selected
                         ? FajiColors.primary

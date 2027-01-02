@@ -9,12 +9,27 @@ class DeliveryCartScreen extends StatefulWidget {
     super.key,
     required this.onBack,
     required this.onCheckout,
+    this.onReviewCheckout,
   });
   final VoidCallback onBack;
   final VoidCallback onCheckout;
+  final ValueChanged<DeliveryCheckoutSelection>? onReviewCheckout;
 
   @override
   State<DeliveryCartScreen> createState() => _DeliveryCartScreenState();
+}
+
+class DeliveryCheckoutSelection {
+  const DeliveryCheckoutSelection({
+    required this.lines,
+    required this.address,
+    required this.totalNaira,
+    required this.deliveryFeeNaira,
+  });
+  final List<CustomerDemoCartLine> lines;
+  final String address;
+  final int totalNaira;
+  final int deliveryFeeNaira;
 }
 
 class _DeliveryCartScreenState extends State<DeliveryCartScreen> {
@@ -39,7 +54,8 @@ class _DeliveryCartScreenState extends State<DeliveryCartScreen> {
       final cart = CustomerDemoCommerceState.instance;
       final itemCount = cart.itemCount + _selectedSuggestions.length;
       final subtotal = cart.subtotalNaira + 2000 * _selectedSuggestions.length;
-      final total = subtotal + 500;
+      final fee = cart.deliveryOfferActive && subtotal >= 15000 ? 0 : 500;
+      final total = subtotal + fee;
       return Scaffold(
         backgroundColor: const Color(0xfff8f8f8),
         appBar: AppBar(
@@ -318,6 +334,8 @@ class _DeliveryCartScreenState extends State<DeliveryCartScreen> {
                       child: TextField(
                         decoration: InputDecoration(
                           hintText: 'Enter promo code',
+                          helperText:
+                              'Promo redemption is not active in this demo.',
                           filled: true,
                           fillColor: Colors.white,
                           border: OutlineInputBorder(),
@@ -340,7 +358,14 @@ class _DeliveryCartScreenState extends State<DeliveryCartScreen> {
                           ),
                           const SizedBox(height: 12),
                           _summaryRow('Subtotal ($itemCount items)', subtotal),
-                          _summaryRow('Delivery Fee', 500),
+                          _summaryRow('Delivery Fee', fee),
+                          if (cart.deliveryOfferActive)
+                            Text(
+                              fee == 0
+                                  ? 'Weekend Special · free delivery (preview)'
+                                  : 'Spend ₦15,000 to unlock free delivery (preview)',
+                              style: const TextStyle(fontSize: 11),
+                            ),
                           const Divider(),
                           _summaryRow('Total', total, strong: true),
                         ],
@@ -367,7 +392,7 @@ class _DeliveryCartScreenState extends State<DeliveryCartScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '${cart.itemCount} items',
+                              '$itemCount items',
                               style: const TextStyle(
                                 fontSize: 11,
                                 color: Colors.black54,
@@ -384,7 +409,54 @@ class _DeliveryCartScreenState extends State<DeliveryCartScreen> {
                         ),
                       ),
                       FilledButton(
-                        onPressed: widget.onCheckout,
+                        onPressed: () {
+                          if (_address.text.trim().isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Enter a delivery address.'),
+                              ),
+                            );
+                            return;
+                          }
+                          final review = widget.onReviewCheckout;
+                          if (review == null) {
+                            widget.onCheckout();
+                            return;
+                          }
+                          final lines = <CustomerDemoCartLine>[
+                            ...cart.lines,
+                            for (final suggestion in [
+                              ('s1', 'photo-1567620905732-2d1ec7ab7445.jpg'),
+                              ('s2', 'photo-1574071318508-1cdbab80d002.jpg'),
+                              ('s3', 'photo-1519984388953-d2406bc725e1.jpg'),
+                            ])
+                              if (_selectedSuggestions.contains(suggestion.$1))
+                                CustomerDemoCartLine(
+                                  item: CustomerDemoMenuItem(
+                                    id: 'demo-delivery-suggestion-${suggestion.$1}',
+                                    name: 'Jollof Rice',
+                                    description: 'Design preview add-on',
+                                    tag: '',
+                                    tagColor: 0xfffa3f38,
+                                    priceNaira: 2000,
+                                    rating: '',
+                                    reviewCount: '',
+                                    imageAsset:
+                                        'assets/home_images/${suggestion.$2}',
+                                    category: 'Extras',
+                                  ),
+                                  quantity: 1,
+                                ),
+                          ];
+                          review(
+                            DeliveryCheckoutSelection(
+                              lines: List.unmodifiable(lines),
+                              address: _address.text.trim(),
+                              totalNaira: total,
+                              deliveryFeeNaira: fee,
+                            ),
+                          );
+                        },
                         style: FilledButton.styleFrom(
                           backgroundColor: _red,
                           padding: const EdgeInsets.symmetric(

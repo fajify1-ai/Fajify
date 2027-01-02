@@ -55,10 +55,14 @@ List<DiscoveryCategory> decodeCategories(Object? value) {
       .toList(growable: false);
 }
 
-VenueSummary decodeVenueSummary(Map<String, Object?> json) {
+VenueSummary decodeVenueSummary(
+  Map<String, Object?> json, {
+  Uri Function(String venueId)? resolveVenueCover,
+}) {
   const path = r'$venue';
+  final id = _string(_required(json, 'id', path), '$path.id');
   return VenueSummary(
-    id: _string(_required(json, 'id', path), '$path.id'),
+    id: id,
     businessId: _string(
       _required(json, 'businessId', path),
       '$path.businessId',
@@ -93,12 +97,49 @@ VenueSummary decodeVenueSummary(Map<String, Object?> json) {
       _required(json, 'reviewCount', path),
       '$path.reviewCount',
     ),
+    cover: _venueCover(json['cover'], id, resolveVenueCover),
   );
 }
 
-VenueDetail decodeVenueDetail(Object? value) {
+// The current backend returns either a venue-specific same-origin path or an
+// approved public HTTPS URL. Invalid optional media must not hide the venue.
+DiscoveryMedia? _venueCover(
+  Object? value,
+  String venueId,
+  Uri Function(String venueId)? resolveVenueCover,
+) {
+  if (value is! Map || value['url'] is! String || value['alt'] is! String) {
+    return null;
+  }
+  final url = value['url'] as String;
+  final Uri? uri;
+  if (url == '/api/v1/discovery/venues/$venueId/cover' &&
+      RegExp(r'^[a-zA-Z0-9-]+$').hasMatch(venueId)) {
+    uri = resolveVenueCover?.call(venueId);
+  } else {
+    uri = Uri.tryParse(url);
+  }
+  if (uri == null ||
+      uri.scheme != 'https' ||
+      uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty ||
+      uri.hasFragment) {
+    return null;
+  }
+  return DiscoveryMedia(
+    id: 'venue-cover-$venueId',
+    url: uri.toString(),
+    alt: value['alt'] as String,
+    position: 0,
+  );
+}
+
+VenueDetail decodeVenueDetail(
+  Object? value, {
+  Uri Function(String venueId)? resolveVenueCover,
+}) {
   final json = _object(value, r'$');
-  final summary = decodeVenueSummary(json);
+  final summary = decodeVenueSummary(json, resolveVenueCover: resolveVenueCover);
   final media = _array(_required(json, 'media', r'$'), r'$.media')
       .asMap()
       .entries
@@ -143,6 +184,7 @@ VenueDetail decodeVenueDetail(Object? value) {
     distanceKm: summary.distanceKm,
     rating: summary.rating,
     reviewCount: summary.reviewCount,
+    cover: summary.cover,
     media: media,
     hours: hours,
   );

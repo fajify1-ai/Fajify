@@ -186,7 +186,7 @@ void main() {
     },
   );
 
-  testWidgets('event detail uses the explicit event availability resource id', (
+  testWidgets('event detail uses the verified catalogue id for ticket inventory', (
     tester,
   ) async {
     final repo = _Repository(detail: _detail(kind: OfferingKind.event));
@@ -205,7 +205,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(repo.eventAvailabilityCalls, [_eventId]);
+    expect(repo.eventAvailabilityCalls, [_offeringId]);
     expect(repo.slotCalls, isEmpty);
     expect(find.byKey(const ValueKey('event-detail-hero')), findsOneWidget);
     expect(
@@ -229,7 +229,7 @@ void main() {
     );
   });
 
-  testWidgets('event detail does not query availability without event id', (
+  testWidgets('event detail revalidates catalogue ticket inventory before handoff', (
     tester,
   ) async {
     final repo = _Repository(detail: _detail(kind: OfferingKind.event));
@@ -256,16 +256,15 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(repo.eventAvailabilityCalls, isEmpty);
-    expect(
-      find.textContaining('does not include a separate event identifier'),
-      findsOneWidget,
-    );
+    expect(repo.eventAvailabilityCalls, [_offeringId]);
+    expect(find.text('16 remaining'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('event-selection-prepare')));
     await tester.pumpAndSettle();
     expect(find.text('Event selection prepared'), findsOneWidget);
     expect(opened?.offeringId, _offeringId);
-    expect(opened?.eventId, isNull);
+    expect(opened?.eventId, _offeringId);
+    expect(opened?.remainingCapacity, 16);
+    expect(repo.eventAvailabilityCalls, [_offeringId, _offeringId]);
     expect(opened?.eventStartsAtRaw, '2027-02-01T10:00:00Z');
     expect(opened?.eventEndsAtRaw, '2027-02-01T12:00:00Z');
     expect(opened?.isValid, isTrue);
@@ -356,6 +355,7 @@ void main() {
     expect(opened?.offeringId, _offeringId);
     expect(opened?.branchId, _branchId);
     expect(opened?.slotId, '55555555-5555-4555-8555-555555555555');
+    expect(opened?.remainingCapacity, 4);
     expect(opened?.startsAtRaw, start.toIso8601String());
     expect(opened?.endsAtRaw, end.toIso8601String());
     expect(opened?.priceMinor, '1250');

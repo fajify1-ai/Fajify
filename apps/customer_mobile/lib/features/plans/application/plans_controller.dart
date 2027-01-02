@@ -20,13 +20,17 @@ class BrowsePlansController extends ChangeNotifier {
   Future<void> search(PlanSearchFilters value) async {
     final generation = ++_generation;
     filters = value;
+    packages = const [];
+    nextOffset = null;
     state = PlansLoadState.loading;
     error = null;
     notifyListeners();
     try {
       final page = await repository.search(value);
       if (generation != _generation) return;
-      packages = page.items;
+      packages = List.unmodifiable(
+        page.items.where((p) => _matchesBudget(p, value)),
+      );
       nextOffset = page.nextOffset;
       state = packages.isEmpty ? PlansLoadState.empty : PlansLoadState.data;
       notifyListeners();
@@ -52,7 +56,7 @@ class BrowsePlansController extends ChangeNotifier {
       final ids = packages.map((p) => p.id).toSet();
       packages = List.unmodifiable([
         ...packages,
-        ...page.items.where((p) => ids.add(p.id)),
+        ...page.items.where((p) => _matchesBudget(p, filters) && ids.add(p.id)),
       ]);
       nextOffset = page.nextOffset;
       state = packages.isEmpty ? PlansLoadState.empty : PlansLoadState.data;
@@ -73,6 +77,15 @@ class BrowsePlansController extends ChangeNotifier {
     state = PlansLoadState.idle;
     notifyListeners();
   }
+
+  // Server applies an inclusive minor-unit maximum. Guard against stale or
+  // inconsistent results using the actual group total, not the per-person price.
+  static bool _matchesBudget(PlanPackage p, PlanSearchFilters f) =>
+      p.currency == f.currency &&
+      (f.minimumBudgetMinor == null ||
+          p.groupTotalMinor >= f.minimumBudgetMinor!) &&
+      (f.maximumBudgetMinor == null ||
+          p.groupTotalMinor <= f.maximumBudgetMinor!);
 
   static PlanSearchFilters _withOffset(PlanSearchFilters f, int offset) =>
       PlanSearchFilters(

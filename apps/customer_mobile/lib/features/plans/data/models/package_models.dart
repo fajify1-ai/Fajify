@@ -298,13 +298,14 @@ class PackageQuote {
     if (q.capacityHeld || q.checkoutEnabled) {
       throw const FormatException('Unexpected package quote capability.');
     }
-    const maximumMinor = 9223372036854775807;
-    if (q.baseMinor > BigInt.from(maximumMinor) ||
-        q.totalMinor > BigInt.from(maximumMinor) ||
+    // Keep PostgreSQL signed bigint's exact bound on Dart VM and web.
+    final maximumMinor = BigInt.parse('9223372036854775807');
+    if (q.baseMinor > maximumMinor ||
+        q.totalMinor > maximumMinor ||
         q.addOns.any(
           (line) =>
-              line.unitPriceMinor > BigInt.from(maximumMinor) ||
-              line.totalMinor > BigInt.from(maximumMinor) ||
+              line.unitPriceMinor > maximumMinor ||
+              line.totalMinor > maximumMinor ||
               line.unitPriceMinor * BigInt.from(line.quantity) !=
                   line.totalMinor,
         )) {

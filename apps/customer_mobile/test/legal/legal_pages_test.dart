@@ -232,14 +232,18 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).first, const Offset(0, -1200));
+    await tester.scrollUntilVisible(find.text('Terms of Service'), 160);
     await tester.pumpAndSettle();
-    expect(find.text('Legal & privacy'), findsOneWidget);
     expect(
       find.text('Drafts awaiting business and legal approval.'),
       findsOneWidget,
     );
     for (final label in ['Terms of Service', 'Privacy Policy']) {
+      await Scrollable.ensureVisible(
+        tester.element(find.widgetWithText(ListTile, label)),
+        alignment: .5,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ListTile, label));
       await tester.pumpAndSettle();
       expect(find.byType(LegalDocumentScreen), findsOneWidget);

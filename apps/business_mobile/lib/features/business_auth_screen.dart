@@ -531,6 +531,7 @@ class BusinessAuthPanel extends StatelessWidget {
                                 borderRadius: BorderRadius.circular(10),
                                 child: Image.asset(
                                   'scripts/business_launcher_source.webp',
+                                  package: EmbeddedBusinessAssets.packageOf(context),
                                   width: 36,
                                   height: 36,
                                   excludeFromSemantics: true,

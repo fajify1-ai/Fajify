@@ -21,6 +21,43 @@ enum RefundStatus {
 
 enum CheckoutMode { simulated }
 
+enum ReceiptPaymentMode { simulated, test, live, unknown }
+
+/// The authenticated order-to-intent link. The route changes after a
+/// server-side retry; never trust an intent ID submitted in a URL or locally.
+class OrderPaymentLink {
+  const OrderPaymentLink({
+    required this.paymentIntentId,
+    required this.status,
+    required this.mode,
+    required this.submitted,
+    required this.delivery,
+  });
+  final String? paymentIntentId;
+  final PaymentStatus? status;
+  final String? mode;
+  final bool submitted, delivery;
+  factory OrderPaymentLink.fromJson(Object? raw) {
+    final m = _map(raw);
+    final id = _nullableUuid(m, 'paymentIntentId');
+    final status = m['status'] == null ? null : _paymentStatus(m, 'status');
+    final mode = _nullableString(m, 'mode');
+    final submitted = _bool(m, 'submitted');
+    if (id == null
+        ? (status != null || mode != null || submitted)
+        : (status == null || !['legacy', 'simulated'].contains(mode))) {
+      throw const FormatException('Invalid order payment link.');
+    }
+    return OrderPaymentLink(
+      paymentIntentId: id,
+      status: status,
+      mode: mode,
+      submitted: submitted,
+      delivery: _bool(m, 'delivery'),
+    );
+  }
+}
+
 class PaidHoldRequest {
   const PaidHoldRequest({
     required this.kind,
@@ -189,7 +226,10 @@ class PaymentStatusView {
     PaymentStatus.pending => CustomerPaymentState.pending,
     PaymentStatus.failed => CustomerPaymentState.failed,
     PaymentStatus.cancelled => CustomerPaymentState.cancelled,
-    PaymentStatus.succeeded when verifiedAt != null && !isSimulated =>
+    PaymentStatus.succeeded
+        when verifiedAt != null &&
+            !verifiedAt!.isBefore(createdAt) &&
+            !isSimulated =>
       CustomerPaymentState.verifiedSuccess,
     PaymentStatus.succeeded => CustomerPaymentState.pending,
   };
@@ -268,6 +308,7 @@ class CustomerReceipt {
     required this.filename,
     required this.contentType,
     required this.content,
+    this.paymentMode = ReceiptPaymentMode.unknown,
   });
   final String id;
   final BigInt amountMinor;
@@ -276,7 +317,25 @@ class CustomerReceipt {
   final String filename;
   final String contentType;
   final String content;
-  bool get isSimulated => content.contains('simulated payment outcome');
+  final ReceiptPaymentMode paymentMode;
+  bool get isSimulated =>
+      paymentMode == ReceiptPaymentMode.simulated ||
+      content.toLowerCase().contains('simulated payment outcome');
+
+  bool matches(PaymentStatusView payment) =>
+      id.toLowerCase() == payment.paymentIntentId.toLowerCase() &&
+      amountMinor == payment.amountMinor &&
+      currency == payment.currency &&
+      payment.status == PaymentStatus.succeeded &&
+      payment.verifiedAt != null &&
+      !payment.verifiedAt!.isBefore(payment.createdAt) &&
+      verifiedAt.isAtSameMomentAs(payment.verifiedAt!);
+
+  bool verifiesLivePayment(PaymentStatusView payment) =>
+      matches(payment) &&
+      !isSimulated &&
+      paymentMode == ReceiptPaymentMode.live &&
+      payment.customerState == CustomerPaymentState.verifiedSuccess;
 
   factory CustomerReceipt.fromJson(Object? json) {
     final m = _map(json);
@@ -293,6 +352,12 @@ class CustomerReceipt {
       filename: _string(m, 'filename'),
       contentType: contentType,
       content: content,
+      paymentMode: switch (m['payment_mode']) {
+        'simulated' => ReceiptPaymentMode.simulated,
+        'test' => ReceiptPaymentMode.test,
+        'live' => ReceiptPaymentMode.live,
+        _ => ReceiptPaymentMode.unknown,
+      },
     );
   }
 }

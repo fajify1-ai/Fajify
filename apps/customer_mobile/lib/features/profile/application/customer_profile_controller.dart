@@ -5,6 +5,7 @@ import 'package:faji_flutter_core/better_auth.dart';
 
 import '../../auth/application/auth_controller.dart';
 import '../domain/customer_profile.dart';
+import 'customer_avatar_store.dart';
 
 enum CustomerProfileStatus { loading, loaded, failure }
 
@@ -122,6 +123,7 @@ class CustomerProfileController extends ChangeNotifier {
       if (!_isCurrent(generation, subject)) return false;
       profile = updated;
       errorMessage = null;
+      CustomerAvatarStore.instance.notifyProfileChanged();
       return true;
     } catch (error) {
       if (!_isCurrent(generation, subject)) return false;

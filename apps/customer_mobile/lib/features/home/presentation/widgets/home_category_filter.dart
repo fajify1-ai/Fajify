@@ -14,12 +14,22 @@ const homeCategories = [
   'Outdoor',
 ];
 
+// Exact categories supported by the current public discovery API.
+const liveHomeCategories = [
+  'All',
+  'Products',
+  'Services',
+  'Packages',
+  'Events',
+];
+
 class HomeCategoryFilter extends StatelessWidget {
   const HomeCategoryFilter({
     super.key,
     required this.selectedCategory,
     required this.onSelected,
     this.enabledCategories = const {'All'},
+    this.categories = homeCategories,
   });
 
   final String selectedCategory;
@@ -27,6 +37,7 @@ class HomeCategoryFilter extends StatelessWidget {
 
   /// Presentation labels are venue types, not the API's offering categories.
   final Set<String> enabledCategories;
+  final List<String> categories;
 
   @override
   Widget build(BuildContext context) {
@@ -40,10 +51,10 @@ class HomeCategoryFilter extends StatelessWidget {
         // The prototype keeps the category row on the same 20px page grid as
         // the header, search field, and venue cards.
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-        itemCount: homeCategories.length,
+        itemCount: categories.length,
         separatorBuilder: (_, index) => const SizedBox(width: 10),
         itemBuilder: (context, index) {
-          final category = homeCategories[index];
+          final category = categories[index];
           final enabled = enabledCategories.contains(category);
           final selected = enabled && category == selectedCategory;
           final chip = Material(

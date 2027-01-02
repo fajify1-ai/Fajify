@@ -29,7 +29,9 @@ class ApiCustomerOrdersRepository implements CustomerOrdersRepository {
     final response = await transport.send(
       expectedSubject: subject,
       method: 'POST',
-      path: '/api/v1/customer/orders',
+      path: request.cartRevision == null
+          ? '/api/v1/customer/orders'
+          : '/api/v1/customer/cart/${request.cartRevision}/orders',
       body: request.toJson(),
     );
     return CustomerOrderDetail.fromJson(response);

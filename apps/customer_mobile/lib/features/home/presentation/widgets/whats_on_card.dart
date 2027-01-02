@@ -72,7 +72,10 @@ class WhatsOnCard extends StatelessWidget {
                   top: 10,
                   left: 10,
                   child: _CategoryPill(
-                    label: '${_categoryIcon(item.category)} ${item.category}',
+                    label: item.id == 'demo-whats-on-cinema-premiere'
+                        ? 'Movie'
+                        : item.category,
+                    icon: _categoryIcon(item.category),
                   ),
                 ),
                 if (onSaved != null)
@@ -216,9 +219,10 @@ class _WhatsOnImageFallback extends StatelessWidget {
 }
 
 class _CategoryPill extends StatelessWidget {
-  const _CategoryPill({required this.label});
+  const _CategoryPill({required this.label, required this.icon});
 
   final String label;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -229,25 +233,34 @@ class _CategoryPill extends StatelessWidget {
       borderRadius: BorderRadius.circular(18),
       border: Border.all(color: Colors.white24),
     ),
-    child: Text(
-      label,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: const TextStyle(
-        color: Colors.white,
-        fontSize: 10,
-        fontWeight: FontWeight.w700,
-      ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 12, color: Colors.white),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
     ),
   );
 }
 
-String _categoryIcon(String category) => switch (category.toLowerCase()) {
-  'cinema' => '🎬',
-  'event' => '🎪',
-  'offer' => '🏷️',
-  'new venue' => '✨',
-  'dining' => '🍽️',
-  'outdoor' => '🎉',
-  _ => '📍',
+IconData _categoryIcon(String category) => switch (category.toLowerCase()) {
+  'cinema' => Icons.movie_outlined,
+  'event' => Icons.event_outlined,
+  'offer' => Icons.local_offer_outlined,
+  'new venue' => Icons.auto_awesome,
+  'dining' => Icons.restaurant,
+  'outdoor' => Icons.celebration_outlined,
+  _ => Icons.place_outlined,
 };

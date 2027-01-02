@@ -681,16 +681,18 @@ class _BusinessAppState extends State<BusinessApp> with WidgetsBindingObserver {
             fontPackage: 'faji_business',
             darkMode: _theme == ThemeMode.dark,
           ),
-          child: ScaffoldMessenger(
-            child: HeroControllerScope(
-              controller: _heroes,
-              child: problem != null
-                  ? errorPage
-                  : Router(
-                      routeInformationProvider: router.routeInformationProvider,
-                      routeInformationParser: router.routeInformationParser,
-                      routerDelegate: router.routerDelegate,
-                    ),
+          child: EmbeddedBusinessAssets(
+            child: ScaffoldMessenger(
+              child: HeroControllerScope(
+                controller: _heroes,
+                child: problem != null
+                    ? errorPage
+                    : Router(
+                        routeInformationProvider: router.routeInformationProvider,
+                        routeInformationParser: router.routeInformationParser,
+                        routerDelegate: router.routerDelegate,
+                      ),
+              ),
             ),
           ),
         ),

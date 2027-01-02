@@ -56,6 +56,21 @@ class CartController extends ChangeNotifier {
     }
   });
   Future<void> remove(String catalogueId) => setQuantity(catalogueId, 0);
+  /// Remove the currently quoted lines for this branch in one revisioned save.
+  /// A concurrent update must not silently delete newly added catalogue IDs.
+  Future<void> removeBranch(String branchId) async {
+    final snapshot = cart;
+    if (snapshot == null) return;
+    final selected = snapshot.quotes
+        .where((quote) => quote.branchId == branchId)
+        .map((quote) => quote.catalogueId)
+        .toSet();
+    if (selected.isEmpty) return;
+    await _change((base, items) {
+      items.removeWhere((line) => selected.contains(line.catalogueId));
+    });
+  }
+
   Future<void> setQuantity(String catalogueId, int quantity) => _change((
     base,
     items,

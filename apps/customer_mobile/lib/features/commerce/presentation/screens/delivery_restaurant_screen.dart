@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../../core/theme/faji_typography.dart';
 import '../../../auth/presentation/customer_auth_navigation.dart';
@@ -100,230 +101,247 @@ class _DeliveryRestaurantScreenState extends State<DeliveryRestaurantScreen> {
                         ),
                         Transform.translate(
                           offset: const Offset(0, -24),
-                          child: Container(
-                            decoration: const BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.vertical(
-                                top: Radius.circular(28),
-                              ),
+                          child: ClipRRect(
+                            borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(28),
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    20,
-                                    20,
-                                    20,
-                                    0,
-                                  ),
-                                  child: Text(
-                                    "Domino's Pizza (Surulere)",
-                                    style: const TextStyle(
-                                      fontFamily: FajiTypography.headingFamily,
-                                      color: Color(0xff1a1a1a),
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
+                            child: Container(
+                              decoration: const BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.vertical(
+                                  top: Radius.circular(28),
                                 ),
-                                const Padding(
-                                  padding: EdgeInsets.fromLTRB(16, 4, 16, 14),
-                                  child: Wrap(
-                                    spacing: 6,
-                                    runSpacing: 2,
-                                    children: [
-                                      Icon(
-                                        Icons.verified_rounded,
-                                        size: 14,
-                                        color: _red,
-                                      ),
-                                      SizedBox(width: 5),
-                                      Text(
-                                        'Verified',
-                                        style: TextStyle(
-                                          color: _red,
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      SizedBox(width: 8),
-                                      Text(
-                                        '|',
-                                        style: TextStyle(
-                                          color: Color(0xffbbbbbb),
-                                        ),
-                                      ),
-                                      SizedBox(width: 8),
-                                      Text(
-                                        'Open till 09:00 pm',
-                                        style: TextStyle(
-                                          color: Color(0xff888888),
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const Padding(
-                                  padding: EdgeInsets.symmetric(horizontal: 20),
-                                  child: _DeliveryStats(),
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    20,
-                                    14,
-                                    20,
-                                    14,
-                                  ),
-                                  child: _ViewCartCard(
-                                    count: state.itemCount,
-                                    onTap: widget.onOpenCart,
-                                  ),
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    20,
-                                    0,
-                                    20,
-                                    18,
-                                  ),
-                                  child: _WeekendOffer(
-                                    onTap: widget.onOpenCart,
-                                  ),
-                                ),
-                                SizedBox(
-                                  height: 48,
-                                  child: ListView.separated(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 20,
-                                    ),
-                                    scrollDirection: Axis.horizontal,
-                                    itemCount: CustomerDemoDeliveryMenu
-                                        .categories
-                                        .length,
-                                    separatorBuilder: (_, _) =>
-                                        const SizedBox(width: 8),
-                                    itemBuilder: (context, index) {
-                                      final category = CustomerDemoDeliveryMenu
-                                          .categories[index];
-                                      final selected = category == _category;
-                                      return ChoiceChip(
-                                        key: ValueKey(
-                                          'delivery-category-$category',
-                                        ),
-                                        label: Text(category),
-                                        selected: selected,
-                                        onSelected: (_) => setState(
-                                          () => _category = category,
-                                        ),
-                                        selectedColor: _red,
-                                        backgroundColor: Colors.white,
-                                        side: BorderSide(
-                                          color: selected
-                                              ? _red
-                                              : const Color(0xffeeeeee),
-                                        ),
-                                        labelStyle: TextStyle(
-                                          color: selected
-                                              ? Colors.white
-                                              : const Color(0xff1a1a1a),
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                        showCheckmark: false,
-                                      );
-                                    },
-                                  ),
-                                ),
-                                const Divider(
-                                  height: 1,
-                                  color: Color(0xffeeeeee),
-                                ),
-                                if (_searchOpen)
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
                                   Padding(
                                     padding: const EdgeInsets.fromLTRB(
                                       20,
-                                      12,
+                                      20,
                                       20,
                                       0,
                                     ),
-                                    child: TextField(
-                                      key: const ValueKey(
-                                        'delivery-menu-search',
+                                    child: Text(
+                                      "Domino's Pizza (Surulere)",
+                                      style: const TextStyle(
+                                        fontFamily:
+                                            FajiTypography.headingFamily,
+                                        color: Color(0xff1a1a1a),
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w900,
                                       ),
-                                      onChanged: (value) =>
-                                          setState(() => _search = value),
-                                      decoration: InputDecoration(
-                                        hintText: 'Search the menu',
-                                        prefixIcon: const Icon(Icons.search),
-                                        suffixIcon: IconButton(
-                                          onPressed: () => setState(() {
-                                            _searchOpen = false;
-                                            _search = '';
-                                          }),
-                                          icon: const Icon(Icons.close),
+                                    ),
+                                  ),
+                                  const Padding(
+                                    padding: EdgeInsets.fromLTRB(16, 4, 16, 14),
+                                    child: Wrap(
+                                      spacing: 6,
+                                      runSpacing: 2,
+                                      children: [
+                                        Icon(
+                                          Icons.verified_rounded,
+                                          size: 14,
+                                          color: _red,
                                         ),
-                                        border: OutlineInputBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            16,
+                                        SizedBox(width: 5),
+                                        Text(
+                                          'Verified',
+                                          style: TextStyle(
+                                            color: _red,
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        SizedBox(width: 8),
+                                        Text(
+                                          '|',
+                                          style: TextStyle(
+                                            color: Color(0xffbbbbbb),
+                                          ),
+                                        ),
+                                        SizedBox(width: 8),
+                                        Text(
+                                          'Open till 09:00 pm',
+                                          style: TextStyle(
+                                            color: Color(0xff888888),
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 20,
+                                    ),
+                                    child: _DeliveryStats(),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      20,
+                                      14,
+                                      20,
+                                      14,
+                                    ),
+                                    child: _ViewCartCard(
+                                      count: state.itemCount,
+                                      onTap: widget.onOpenCart,
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      20,
+                                      0,
+                                      20,
+                                      18,
+                                    ),
+                                    child: _WeekendOffer(
+                                      onTap: () {
+                                        state.activateDeliveryOffer();
+                                        widget.onOpenCart();
+                                      },
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    height: 48,
+                                    child: ListView.separated(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 20,
+                                      ),
+                                      scrollDirection: Axis.horizontal,
+                                      itemCount: CustomerDemoDeliveryMenu
+                                          .categories
+                                          .length,
+                                      separatorBuilder: (_, _) =>
+                                          const SizedBox(width: 8),
+                                      itemBuilder: (context, index) {
+                                        final category =
+                                            CustomerDemoDeliveryMenu
+                                                .categories[index];
+                                        final selected = category == _category;
+                                        return ChoiceChip(
+                                          key: ValueKey(
+                                            'delivery-category-$category',
+                                          ),
+                                          label: Text(category),
+                                          selected: selected,
+                                          onSelected: (_) => setState(
+                                            () => _category = category,
+                                          ),
+                                          selectedColor: _red,
+                                          backgroundColor: Colors.white,
+                                          side: BorderSide(
+                                            color: selected
+                                                ? _red
+                                                : const Color(0xffeeeeee),
+                                          ),
+                                          labelStyle: TextStyle(
+                                            color: selected
+                                                ? Colors.white
+                                                : const Color(0xff1a1a1a),
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                          showCheckmark: false,
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                  const Divider(
+                                    height: 1,
+                                    color: Color(0xffeeeeee),
+                                  ),
+                                  if (_searchOpen)
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        20,
+                                        12,
+                                        20,
+                                        0,
+                                      ),
+                                      child: TextField(
+                                        key: const ValueKey(
+                                          'delivery-menu-search',
+                                        ),
+                                        onChanged: (value) =>
+                                            setState(() => _search = value),
+                                        decoration: InputDecoration(
+                                          hintText: 'Search the menu',
+                                          prefixIcon: const Icon(Icons.search),
+                                          suffixIcon: IconButton(
+                                            onPressed: () => setState(() {
+                                              _searchOpen = false;
+                                              _search = '';
+                                            }),
+                                            icon: const Icon(Icons.close),
+                                          ),
+                                          border: OutlineInputBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              16,
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    20,
-                                    6,
-                                    20,
-                                    18,
-                                  ),
-                                  child: Column(
-                                    children: [
-                                      for (
-                                        var i = 0;
-                                        i < visible.length;
-                                        i++
-                                      ) ...[
-                                        AnimatedBuilder(
-                                          animation:
-                                              WishlistRepository.instance,
-                                          builder: (context, _) => _MenuItemRow(
-                                            item: visible[i],
-                                            quantity: state.quantityFor(
-                                              visible[i].id,
-                                            ),
-                                            saved: WishlistRepository.instance
-                                                .isSaved(visible[i].id),
-                                            onAdd: () =>
-                                                state.increment(visible[i].id),
-                                            onDecrease: () =>
-                                                state.decrement(visible[i].id),
-                                            onToggleSaved: () =>
-                                                _toggleMenuSaved(visible[i]),
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      20,
+                                      6,
+                                      20,
+                                      18,
+                                    ),
+                                    child: Column(
+                                      children: [
+                                        for (
+                                          var i = 0;
+                                          i < visible.length;
+                                          i++
+                                        ) ...[
+                                          AnimatedBuilder(
+                                            animation:
+                                                WishlistRepository.instance,
+                                            builder: (context, _) =>
+                                                _MenuItemRow(
+                                                  item: visible[i],
+                                                  quantity: state.quantityFor(
+                                                    visible[i].id,
+                                                  ),
+                                                  saved: WishlistRepository
+                                                      .instance
+                                                      .isSaved(visible[i].id),
+                                                  onAdd: () => state.increment(
+                                                    visible[i].id,
+                                                  ),
+                                                  onDecrease: () => state
+                                                      .decrement(visible[i].id),
+                                                  onToggleSaved: () =>
+                                                      _toggleMenuSaved(
+                                                        visible[i],
+                                                      ),
+                                                ),
                                           ),
-                                        ),
-                                        if (i < visible.length - 1)
-                                          const Divider(
-                                            height: 1,
-                                            color: Color(0xffeeeeee),
+                                          if (i < visible.length - 1)
+                                            const Divider(
+                                              height: 1,
+                                              color: Color(0xffeeeeee),
+                                            ),
+                                        ],
+                                        if (visible.isEmpty)
+                                          const Padding(
+                                            padding: EdgeInsets.all(32),
+                                            child: Text(
+                                              'No menu items match.',
+                                              style: TextStyle(
+                                                color: Color(0xff888888),
+                                              ),
+                                            ),
                                           ),
                                       ],
-                                      if (visible.isEmpty)
-                                        const Padding(
-                                          padding: EdgeInsets.all(32),
-                                          child: Text(
-                                            'No menu items match.',
-                                            style: TextStyle(
-                                              color: Color(0xff888888),
-                                            ),
-                                          ),
-                                        ),
-                                    ],
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -372,9 +390,17 @@ class _DeliveryRestaurantScreenState extends State<DeliveryRestaurantScreen> {
               ),
               const SizedBox(height: 16),
               FilledButton.icon(
-                onPressed: () => Navigator.pop(context),
+                onPressed: () async {
+                  await Clipboard.setData(
+                    const ClipboardData(
+                      text: "Domino's Pizza (Surulere) · Lagos · Fajify design preview",
+                    ),
+                  );
+                  if (!context.mounted) return;
+                  Navigator.pop(context);
+                },
                 icon: const Icon(Icons.link),
-                label: const Text('Copy restaurant link'),
+                label: const Text('Copy restaurant details'),
               ),
             ],
           ),

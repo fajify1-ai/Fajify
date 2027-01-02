@@ -103,6 +103,21 @@ void main() {
     expect(find.text('Login as a user'), findsOneWidget);
   });
 
+  testWidgets('portal centers the brand above the bottom role sheet at phone size', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(theme: FajiTheme.light, home: const RoleSelectionScreen()));
+    await tester.pumpAndSettle();
+    final brand = tester.getCenter(find.text('fajify'));
+    final login = tester.getCenter(find.text('Login as a user'));
+    expect(brand.dy, greaterThan(175));
+    expect(brand.dy, lessThan(440));
+    expect(login.dy, greaterThan(540));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('optional onboarding actions use role and auth navigation', (
     tester,
   ) async {

@@ -26,6 +26,8 @@ class WishlistItem {
     this.branchId = '',
     this.planId = '',
     this.catalogueId,
+    this.livePriceMinor,
+    this.liveCurrency,
   });
 
   final String id;
@@ -41,7 +43,10 @@ class WishlistItem {
   final String imageUrl;
   final String category;
   final String location;
+  /// Legacy local demo amount in Naira, never a live minor-unit value.
   final int? price;
+  final String? livePriceMinor, liveCurrency;
+  MoneyPresentation? get livePrice => MoneyPresentation.tryParse(livePriceMinor, liveCurrency);
   final double? rating;
   final bool isPlaceholder;
   final DateTime createdAt;
@@ -57,7 +62,9 @@ class WishlistItem {
         imageUrl: entry.media.isEmpty ? '' : entry.media.first.url,
         category: entry.category,
         location: entry.address ?? entry.branchName,
-        price: int.tryParse(entry.priceMinor),
+        price: null,
+        livePriceMinor: entry.priceMinor,
+        liveCurrency: entry.currency,
         rating: null,
         isPlaceholder: false,
         createdAt: entry.savedAt,

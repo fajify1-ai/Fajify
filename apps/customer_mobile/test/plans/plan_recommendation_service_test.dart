@@ -3,9 +3,48 @@ import 'package:faji_app/features/plans/data/data_sources/placeholder_plan_data.
 import 'package:faji_app/features/plans/data/models/plan_option.dart';
 import 'package:faji_app/features/plans/domain/services/plan_recommendation_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/material.dart';
+import 'package:faji_app/features/plans/presentation/screens/plan_results_screen.dart';
+import 'package:faji_app/features/plans/data/repositories/plan_repository.dart';
 
 void main() {
   final service = PlanRecommendationService();
+
+  testWidgets('fallback is visibly closest and over budget, not exact', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final flow = PlanForMeFlowState(planType: PlanType.birthday)
+      ..selectedBudget = PlanBudget.under20k;
+    final result = service.recommend(flow, placeholderPlans);
+    expect(result.bestMatch!.priceMin, 38000);
+    expect(PlanRecommendationService.isOverBudget(result.bestMatch!, flow.selectedBudget), isTrue);
+    await tester.pumpWidget(MaterialApp(home: PlanResultsScreen(
+      flowState: flow, repository: _SamplePlanRepository(),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('CLOSEST AVAILABLE OPTION'), findsOneWidget);
+    expect(find.text('Closest · Over Budget'), findsOneWidget);
+    expect(find.text('★ Best Match'), findsNothing);
+  });
+
+  test('spend less and worth stretching remain separate alternatives', () {
+    final upper = service.recommend(
+      PlanForMeFlowState()..selectedBudget = PlanBudget.hundredTo200k,
+      placeholderPlans,
+    );
+    expect(upper.spendLess, isNotNull);
+    expect(upper.spendLess!.priceMax, lessThan(100000));
+    final mid = service.recommend(
+      PlanForMeFlowState()..selectedBudget = PlanBudget.twentyTo50k,
+      placeholderPlans,
+    );
+    expect(mid.worthStretching, isNotNull);
+    expect(mid.worthStretching!.priceMin, greaterThan(50000));
+    expect(mid.worthStretching!.priceMin, lessThanOrEqualTo(65000));
+    expect(mid.bestMatch!.id, isNot(mid.worthStretching!.id));
+  });
 
   test('each occasion ranks a plan supporting that occasion first', () {
     for (final occasion in PlanType.values) {
@@ -126,4 +165,10 @@ void main() {
     expect(first?.id, 'chill-grill-evening');
     expect(second?.id, first?.id);
   });
+}
+
+
+class _SamplePlanRepository implements CustomerPlanRepository {
+  @override
+  Future<List<PlanOption>> loadAvailablePlans() async => placeholderPlans;
 }

@@ -23,15 +23,28 @@ class _DemoBrowsePlansSectionState extends State<DemoBrowsePlansSection> {
     'Under ₦1M',
     'All Plans',
   ];
-  static const _peopleOptions = [
-    '1 person',
-    '2 people',
-    '3–4 people',
-    '5–6 people',
-    '7–10 people',
-    '10+ people',
-  ];
   String _budget = _budgets.first;
+  List<String> _options(DemoBrowsePlanPresentation item) => [
+    '1 person',
+    if (item.maxPeople >= 2) '2 people',
+    if (item.maxPeople == 3)
+      '3 people'
+    else if (item.maxPeople >= 4)
+      '3–4 people',
+    if (item.maxPeople == 5)
+      '5 people'
+    else if (item.maxPeople >= 6)
+      '5–6 people',
+    if (item.maxPeople >= 7)
+      item.maxPeople == 7
+          ? '7 people'
+          : '7–${item.maxPeople.clamp(7, 10)} people',
+    if (item.maxPeople >= 11) '10+ people',
+  ];
+  String _selectedGuest(DemoBrowsePlanPresentation item) =>
+      _guests[item.id] ?? (item.maxPeople >= 2 ? '2 people' : '1 person');
+  String _price(int value) =>
+      '₦${value.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',')}';
   final Map<String, String> _guests = {};
 
   int? get _limit => switch (_budget) {
@@ -42,14 +55,11 @@ class _DemoBrowsePlansSectionState extends State<DemoBrowsePlansSection> {
     _ => null,
   };
 
-  int _guestCount(String value) => switch (value) {
-    '1 person' => 1,
-    '3–4 people' => 4,
-    '5–6 people' => 6,
-    '7–10 people' => 10,
-    '10+ people' => 11,
-    _ => 2,
-  };
+  int _guestCount(String value) {
+    if (value == '10+ people') return 11;
+    final numbers = RegExp(r'\d+').allMatches(value);
+    return int.parse(numbers.last.group(0)!);
+  }
 
   PlanOption _plan(DemoBrowsePlanPresentation item) {
     final planTypes = switch (item.category) {
@@ -86,7 +96,7 @@ class _DemoBrowsePlansSectionState extends State<DemoBrowsePlansSection> {
     final state =
         PlanForMeFlowState(
             planType: plan.planTypes.first,
-            exactPeopleCount: _guestCount(_guests[item.id] ?? '2 people'),
+            exactPeopleCount: _guestCount(_selectedGuest(item)),
           )
           ..selectedVibes = plan.vibes.toSet()
           ..selectedLocation = plan.location
@@ -129,7 +139,7 @@ class _DemoBrowsePlansSectionState extends State<DemoBrowsePlansSection> {
   @override
   Widget build(BuildContext context) {
     final plans = DiscoveryDemoPlaceholders.browsePlans
-        .where((item) => _limit == null || item.priceNaira <= _limit!)
+        .where((item) => _limit == null || item.priceNaira < _limit!)
         .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -156,6 +166,19 @@ class _DemoBrowsePlansSectionState extends State<DemoBrowsePlansSection> {
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
+                    shape: const StadiumBorder(
+                      side: BorderSide(color: FajiColors.primary, width: 2),
+                    ),
+                    selectedColor: FajiColors.primary,
+                    backgroundColor: Colors.white,
+                    showCheckmark: false,
+                    labelStyle: TextStyle(
+                      color: _budget == option
+                          ? Colors.white
+                          : FajiColors.primary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
                     key: ValueKey('demo-browse-budget-$option'),
                     label: Text(option),
                     selected: _budget == option,
@@ -179,20 +202,29 @@ class _DemoBrowsePlansSectionState extends State<DemoBrowsePlansSection> {
             color: Colors.white,
             margin: const EdgeInsets.only(top: 12),
             clipBehavior: Clip.antiAlias,
-            child: SizedBox(
-              height: 188,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: const BorderSide(color: FajiColors.border),
+            ),
+            child: IntrinsicHeight(
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   SizedBox(
-                    width: 130,
-                    height: double.infinity,
-                    child: Image.asset(
-                      item.imageAsset,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const ColoredBox(
-                        color: Color(0xffeeeeee),
-                        child: Icon(Icons.image_not_supported_outlined),
-                      ),
+                    width: MediaQuery.sizeOf(context).width < 360 ? 92 : 130,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: Image.asset(
+                            item.imageAsset,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const ColoredBox(
+                              color: Color(0xffeeeeee),
+                              child: Icon(Icons.image_not_supported_outlined),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   Expanded(
@@ -203,7 +235,7 @@ class _DemoBrowsePlansSectionState extends State<DemoBrowsePlansSection> {
                         children: [
                           Text(
                             item.name,
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: 14,
@@ -211,24 +243,15 @@ class _DemoBrowsePlansSectionState extends State<DemoBrowsePlansSection> {
                             ),
                           ),
                           const SizedBox(height: 4),
-                          Expanded(
-                            child: ListView(
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              children: [
-                                for (final inclusion in item.inclusions)
-                                  Text(
-                                    '· $inclusion',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: FajiColors.textSecondary,
-                                    ),
-                                  ),
-                              ],
+                          for (final inclusion in item.inclusions)
+                            Text(
+                              '· $inclusion',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: FajiColors.textSecondary,
+                              ),
                             ),
-                          ),
+                          const SizedBox(height: 6),
                           Row(
                             children: [
                               Expanded(
@@ -236,9 +259,13 @@ class _DemoBrowsePlansSectionState extends State<DemoBrowsePlansSection> {
                                   key: ValueKey(
                                     'demo-browse-guests-${item.id}',
                                   ),
-                                  value: _guests[item.id] ?? '2 people',
+                                  value: _selectedGuest(item),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.black87,
+                                  ),
                                   isExpanded: true,
-                                  items: _peopleOptions
+                                  items: _options(item)
                                       .map(
                                         (value) => DropdownMenuItem(
                                           value: value,
@@ -257,7 +284,7 @@ class _DemoBrowsePlansSectionState extends State<DemoBrowsePlansSection> {
                               ),
                               const SizedBox(width: 6),
                               Text(
-                                '₦${item.priceNaira.toString()}',
+                                _price(item.priceNaira),
                                 style: const TextStyle(
                                   color: FajiColors.primary,
                                   fontWeight: FontWeight.w800,
@@ -270,6 +297,10 @@ class _DemoBrowsePlansSectionState extends State<DemoBrowsePlansSection> {
                             child: FilledButton(
                               key: ValueKey('demo-browse-book-${item.id}'),
                               onPressed: () => _book(item),
+                              style: FilledButton.styleFrom(
+                                shape: const StadiumBorder(),
+                                minimumSize: const Size(48, 44),
+                              ),
                               child: const Text('Book Now'),
                             ),
                           ),
