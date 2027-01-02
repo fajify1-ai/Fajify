@@ -1,4 +1,4 @@
-import {thumbnail} from './thumbnail';
+import {thumbnailFromBitmap} from './thumbnail';
 export const eventArtworkDataLimit=900000;
 export const eventArtworkMaxSide=1920;
 export function eventArtworkDimensions(width:number,height:number,maxSide=eventArtworkMaxSide){
@@ -22,9 +22,12 @@ export async function eventArtworkPhotos(file:File){
    canvas.width=width;canvas.height=height;
    ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);ctx.drawImage(bitmap,0,0,width,height);
    for(const quality of [0.92,0.87,0.82]){
-    const artwork=canvas.toDataURL('image/jpeg',quality);
+    // Encode asynchronously to avoid repeatedly blocking mobile UI during selection.
+    const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+    if(!blob||blob.type!=='image/jpeg'||Math.ceil(blob.size/3)*4+'data:image/jpeg;base64,'.length>eventArtworkDataLimit)continue;
+    const artwork=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>typeof reader.result==='string'?resolve(reader.result):reject(Error('Photo preview unavailable.'));reader.onerror=()=>reject(Error('Photo preview unavailable.'));reader.readAsDataURL(blob)});
     if(artwork.startsWith('data:image/jpeg;base64,/9j/')&&artwork.length<=eventArtworkDataLimit){
-     return {artwork,thumbnail:await thumbnail(file,null)};
+     return {artwork,thumbnail:thumbnailFromBitmap(bitmap,null)};
     }
    }
   }
