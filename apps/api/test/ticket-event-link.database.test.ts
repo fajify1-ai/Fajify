@@ -9,6 +9,8 @@ import request from 'supertest';
 import {assertDisposable} from '../../../packages/database/scripts/disposable-target';
 import {applyMigrations} from '../../../packages/database/scripts/migrate';
 import {grantM5Runtime} from '../../../packages/database/scripts/grant-m5-runtime';
+import {ManagementService} from '../src/business/management.service';
+import {MarketplaceService} from '../src/customer/marketplace.service';
 import {BusinessService} from '../src/business/business.service';
 import {AccessService} from '../src/auth/access.service';
 import {IdentityGuard} from '../src/auth/identity.guard';
@@ -94,6 +96,15 @@ test('Ticket event public links are globally unique, historical, published-only 
   await http.get(publicPath(pendingSlug)).expect(404);
   await read(pendingPath,subjects.manager).expect(403);
   await admin.query('UPDATE business_catalogue SET published=true WHERE id=$1',[a]);
+  const management=new ManagementService(runtime,access);
+  const marketplace=new MarketplaceService(runtime,customers);
+  const eventTimes={startsAt:new Date(Date.now()+48*3600000).toISOString(),endsAt:new Date(Date.now()+72*3600000).toISOString(),maxGuests:20};
+  await management.configureEvent(subjects.owner,first.business,first.branch,a,{...eventTimes,venueAddress:'Synthetic Pool Venue'});
+  await management.configureEvent(subjects.owner,first.business,first.branch,a2,{...eventTimes,venueAddress:'Synthetic Rooftop Venue',venueLatitude:6.51,venueLongitude:3.4});
+  await assert.rejects(management.configureEvent(subjects.owner,first.business,first.branch,a2,{...eventTimes,venueLatitude:6.51}),{status:400});
+  await assert.rejects(management.configureEvent(subjects.foreign,first.business,first.branch,a2,{...eventTimes,venueAddress:'Wrong tenant'}));
+  assert.equal((await marketplace.offering(a)).address,'Synthetic Pool Venue');
+  assert.equal((await management.event(subjects.owner,first.business,first.branch,a2)).venue_address,'Synthetic Rooftop Venue');
   const publicRead=await http.get(publicPath(slug.toUpperCase())).expect(200);
   assert.equal(publicRead.headers['cache-control'],'no-store');
   assert.deepEqual(publicRead.body,{slug,eventId:a,relatedEvents:[]});
@@ -104,6 +115,12 @@ test('Ticket event public links are globally unique, historical, published-only 
   await patch(merchantPath({...first,branch:secondBranch},branchEvent),subjects.owner,crossLink).expect(200);
   await admin.query('UPDATE business_catalogue SET published=true WHERE id=ANY($1::uuid[])',[[a2,b,branchEvent]]);
   assert.deepEqual((await http.get(publicPath(slug)).expect(200)).body,{slug,eventId:a,relatedEvents:[{slug:related,eventId:a2}]});
+  const otherVenue=await marketplace.offering(a2);assert.equal(otherVenue.address,'Synthetic Rooftop Venue');assert.equal(otherVenue.event?.venueLatitude,6.51);assert.equal(otherVenue.event?.venueLongitude,3.4);
+  assert.equal((await customers.detail(a)).address,'Synthetic Pool Venue');
+  await management.configureEvent(subjects.owner,first.business,first.branch,a2,{...eventTimes,venueLatitude:6.52,venueLongitude:3.41});
+  const mapOnly=await marketplace.offering(a2);assert.equal(mapOnly.address,'6.52, 3.41');assert.equal(mapOnly.event?.venueLatitude,6.52);
+
+
   await admin.query('UPDATE business_catalogue SET published=false WHERE id=ANY($1::uuid[])',[[a2,b,branchEvent]]);
 
   const duplicateAudit=await admin.query("SELECT count(*)::int AS n FROM identity_security_events WHERE event_type='merchant_event_slug_updated' AND details=$1",[a]);

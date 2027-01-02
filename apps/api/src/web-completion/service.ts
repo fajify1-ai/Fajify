@@ -46,7 +46,7 @@ export class WebCompletionService {
    await client.query('BEGIN');
    const previous=(await client.query('SELECT revision,data FROM web_onboarding_drafts WHERE subject=$1 FOR UPDATE',[subject])).rows[0];
    if(previous&&previous.revision===input.revision&&JSON.parse(previous.data.fields??'{}').v2!==undefined){
-    const submitted=await client.query(`SELECT b.id,COALESCE(s.snapshot->'v2'->>'kind' IN ('restaurant','tickets') AND s.snapshot->'v2'->>'locationDeferred'='true',false) AS location_deferred FROM web_business_submissions s JOIN active_businesses b ON b.id=s.application_id
+    const submitted=await client.query(`SELECT b.id,COALESCE((s.snapshot->'v2'->>'kind'='tickets' OR s.snapshot->'v2'->>'kind'='restaurant' AND s.snapshot->'v2'->>'locationDeferred'='true'),false) AS location_deferred FROM web_business_submissions s JOIN active_businesses b ON b.id=s.application_id
      WHERE s.subject=$1 AND s.draft_revision=$2 AND b.status='pending' AND s.snapshot ? 'v2' LIMIT 1`,[subject,input.revision]);
     if(submitted.rowCount){
      const clearing=input.step===1&&input.businessName===''&&input.fields==='{}';

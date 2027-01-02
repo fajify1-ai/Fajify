@@ -3,7 +3,17 @@
 set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" = true ]] || { echo 'Hosted disposable runner required'; exit 1; }
 name="registration-provider-migration-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
+fixture=$(mktemp -d)
+trap 'docker rm -f "$name" >/dev/null 2>&1 || true; rm -rf "$fixture"' EXIT
+# The generator is deliberately guarded to the historical provider release.
+# Reconstruct only its pinned migration prefix for this disposable rehearsal.
+mkdir -p "$fixture/tooling" "$fixture/packages/database/migrations"
+cp tooling/prepare-admin-vps-migration.mjs "$fixture/tooling/"
+for file in packages/database/migrations/*.sql; do
+  [[ "$(basename "$file")" > 0146_platform_sms_settings.sql ]] && continue
+  cp "$file" "$fixture/packages/database/migrations/"
+done
+cd "$fixture"
 docker run -d --name "$name" -e POSTGRES_PASSWORD=synthetic-ci-only-password postgis/postgis:16-3.4-alpine >/dev/null
 for n in $(seq 1 60); do if docker exec "$name" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then break; fi; sleep 1; done
 psql_admin(){ docker exec -i "$name" psql -X -v ON_ERROR_STOP=1 -U postgres "$@"; }

@@ -90,6 +90,8 @@ export class VenueDetail extends VenueView {
  @ApiProperty({type:()=>[BranchHoursView]}) hours!:BranchHoursView[];
 }
 export class EventView {
+ @ApiPropertyOptional({type:Number,nullable:true}) venueLatitude?:number|null;
+ @ApiPropertyOptional({type:Number,nullable:true}) venueLongitude?:number|null;
  @ApiProperty({type:String,format:'date-time'}) startsAt!:string;
  @ApiProperty({type:String,format:'date-time'}) endsAt!:string;
  @ApiProperty({type:Number}) maxGuests!:number;

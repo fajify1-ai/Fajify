@@ -676,6 +676,18 @@
                     "max_guests": {
                       "type": "integer"
                     },
+                    "venue_address": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "venue_latitude": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "venue_longitude": {
+                      "type": "number",
+                      "nullable": true
+                    },
                     "inventory": {
                       "type": "object",
                       "nullable": true,
@@ -16900,6 +16912,15 @@
           },
           "maxGuests": {
             "type": "number"
+          },
+          "venueAddress": {
+            "type": "string"
+          },
+          "venueLatitude": {
+            "type": "number"
+          },
+          "venueLongitude": {
+            "type": "number"
           }
         },
         "required": [
@@ -17110,6 +17131,14 @@
       "EventView": {
         "type": "object",
         "properties": {
+          "venueLatitude": {
+            "type": "number",
+            "nullable": true
+          },
+          "venueLongitude": {
+            "type": "number",
+            "nullable": true
+          },
           "startsAt": {
             "type": "string",
             "format": "date-time"

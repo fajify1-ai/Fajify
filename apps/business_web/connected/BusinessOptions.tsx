@@ -57,6 +57,7 @@ export function BusinessOptions({
   owner,
   manage,
   branch,
+  ticketing=false,
   open,
 }: {
   id: string;
@@ -64,6 +65,7 @@ export function BusinessOptions({
   owner: boolean;
   manage: boolean;
   branch: boolean;
+  ticketing?:boolean;
   open: (tab: (typeof options)[number][0]) => void;
 }) {
   const { tr } = useBusinessLanguage();
@@ -107,7 +109,7 @@ export function BusinessOptions({
               <svg aria-hidden="true" viewBox="0 0 24 24">
                 <path d={path} />
               </svg>
-              {tr(label)}
+              {tr(ticketing&&tab==='Location'?'Contact details':label)}
               <span aria-hidden="true">›</span>
             </button>
           );

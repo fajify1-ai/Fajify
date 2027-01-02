@@ -194,7 +194,7 @@ export class BusinessService {
  }
  async items(subject:string,businessId:string,branchId:string){
   return this.tx(async c=>{await this.authorized(c,subject,businessId,['owner','manager','staff'],branchId,true);
-   return (await c.query('SELECT i.*,i.kind=ANY(b.paused_services) AS service_paused FROM business_catalogue i JOIN business_branches b ON b.id=i.branch_id WHERE i.business_id=$1 AND i.branch_id=$2 AND i.active ORDER BY i.created_at,i.id',[businessId,branchId])).rows;});
+   return (await c.query('SELECT i.*,i.kind=ANY(b.paused_services) AS service_paused,e.venue_address,e.venue_latitude,e.venue_longitude FROM business_catalogue i JOIN business_branches b ON b.id=i.branch_id LEFT JOIN business_event_config e ON e.catalogue_id=i.id AND e.business_id=i.business_id AND e.branch_id=i.branch_id WHERE i.business_id=$1 AND i.branch_id=$2 AND i.active ORDER BY i.created_at,i.id',[businessId,branchId])).rows;});
  }
  async calendar(subject:string,business:string,branch:string,input:{name:string;priceMinor:number;capacity:number;opensMinute:number;closesMinute:number;duration:number;minParty?:number;maxParty?:number;advanceDays?:number;weekendMinor?:number;specialDates?:Array<{date:string;closed:boolean;priceMinor?:number;open?:number;close?:number}>}){
   const min=input.minParty??1,max=input.maxParty??Math.min(50,input.capacity);

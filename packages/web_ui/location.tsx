@@ -7,7 +7,7 @@ export type MapPin=Coordinates&{id:string;name:string};
 const mapKey=process.env.NEXT_PUBLIC_FAJI_GOOGLE_MAPS_KEY;
 export const isCoordinate=(point:Coordinates|null|undefined):point is Coordinates=>!!point&&Number.isFinite(point.latitude)&&Math.abs(point.latitude)<=90&&Number.isFinite(point.longitude)&&Math.abs(point.longitude)<=180;
 export const untranslatedLocationCopy = (copy:string)=>copy;
-export type MapProps={variant?:'registration';deferInSettings?:boolean;translate?:(copy:string)=>string;pins:MapPin[];fallbackText?:string;center?:Coordinates|null;focus?:Coordinates|null;onPick?:(point:Coordinates)=>void;onSelect?:(id:string)=>void};
+export type MapProps={variant?:'registration'|'event';deferInSettings?:boolean;translate?:(copy:string)=>string;pins:MapPin[];fallbackText?:string;center?:Coordinates|null;focus?:Coordinates|null;onPick?:(point:Coordinates)=>void;onSelect?:(id:string)=>void};
 
 export function LocationMap(props:MapProps){
  const tr=props.translate??untranslatedLocationCopy;
@@ -50,7 +50,7 @@ export type BusinessPlace=Coordinates&{address:string;city:string;area:string};
 type Lookup=(input:{query:string}|Coordinates)=>Promise<BusinessPlace[]>;
 const validPlace=(place:BusinessPlace)=>isCoordinate(place)&&Boolean(place.address?.trim()&&place.city?.trim()&&place.area?.trim());
 
-export function LocationPicker({value,address,onConfirm,lookup,onPending,variant,onAddressChange,onUnresolvedPoint,deferInSettings=false,translate:tr=untranslatedLocationCopy}:{variant?:'registration';deferInSettings?:boolean;onAddressChange?:(address:string)=>void;onUnresolvedPoint?:(point:Coordinates)=>void;translate?:(copy:string)=>string;value:Coordinates|null;address?:string;onConfirm:(place:BusinessPlace)=>void;lookup:Lookup;onPending?:(pending:boolean)=>void}){
+export function LocationPicker({value,address,onConfirm,lookup,onPending,variant,onAddressChange,onUnresolvedPoint,deferInSettings=false,translate:tr=untranslatedLocationCopy}:{variant?:'registration'|'event';deferInSettings?:boolean;onAddressChange?:(address:string)=>void;onUnresolvedPoint?:(point:Coordinates)=>void;translate?:(copy:string)=>string;value:Coordinates|null;address?:string;onConfirm:(place:BusinessPlace)=>void;lookup:Lookup;onPending?:(pending:boolean)=>void}){
  const [query,setQuery]=useState('');
  const [suggestions,setSuggestions]=useState<BusinessPlace[]>([]);
  const [message,setMessage]=useState('');
@@ -103,10 +103,10 @@ export function LocationPicker({value,address,onConfirm,lookup,onPending,variant
   const generation=++request.current;
   const unavailable=()=>{
    if(generation!==request.current)return;
-   setBusy(false);if(variant==='registration'&&!picked)onPending?.(false);setMessage('Location access was denied or unavailable. Search for your business or choose a point on the map.');
+   setBusy(false);if((variant==='registration'||variant==='event')&&!picked)onPending?.(false);setMessage('Location access was denied or unavailable. Search for your business or choose a point on the map.');
   };
   if(!navigator.geolocation){unavailable();return;}
-  setBusy(true);if(variant==='registration')onPending?.(true);setMessage('Requesting device location…');
+  setBusy(true);if(variant==='registration'||variant==='event')onPending?.(true);setMessage('Requesting device location…');
   navigator.geolocation.getCurrentPosition(({coords})=>{
    if(generation!==request.current)return;
    const point={latitude:coords.latitude,longitude:coords.longitude};
@@ -131,7 +131,7 @@ export function LocationPicker({value,address,onConfirm,lookup,onPending,variant
   </div>}
   {message&&<p className={deferInSettings&&message.includes('unavailable')?'reg-location-notice':undefined} role="status">{tr(message)}</p>}
   {picked&&!resolved&&!busy&&<button type="button" className="faji-outline" onClick={()=>void resolve(picked,++request.current)}>{tr("Retry address lookup")}</button>}
-  {picked&&(value||variant==='registration')&&<button type="button" className="faji-outline" onClick={()=>{
+  {picked&&(value||variant==='registration'||variant==='event')&&<button type="button" className="faji-outline" onClick={()=>{
    request.current++;setBusy(false);setPicked(null);setResolved(null);
    setSuggestions([]);setFocus(value);setMessage('');onPending?.(false);
   }}>{tr(value?"Keep confirmed location":"Use entered address")}</button>}

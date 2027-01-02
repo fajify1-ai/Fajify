@@ -300,6 +300,15 @@ async function run(){
      throw new Error('Venue cover must remain optional and nullable');
     delete current.properties.cover;delete old.properties.cover;
     if(!isDeepStrictEqual(current,old))throw new Error('Existing venue fields changed');
+   }else if(name==='EventConfig'||name==='EventView'){
+    const current=JSON.parse(JSON.stringify(doc.components?.schemas?.[name]));
+    const old=JSON.parse(JSON.stringify(schema));
+    const fields=name==='EventConfig'?{venueAddress:'string',venueLatitude:'number',venueLongitude:'number'}:{venueLatitude:'number',venueLongitude:'number'};
+    for(const [field,type] of Object.entries(fields)){
+     if(current.properties?.[field]?.type!==type||current.required?.includes(field))throw new Error('Event venue field must remain optional: '+field);
+     delete current.properties[field];delete old.properties[field];
+    }
+    if(!isDeepStrictEqual(current,old))throw new Error('Existing event fields changed');
    }else if(name==='WishlistView'){
     const current=JSON.parse(JSON.stringify(doc.components?.schemas?.[name]));
     if(current.properties?.media?.type!=='array'||current.properties.media.items?.$ref!=='#/components/schemas/PublicMediaView')throw new Error('Wishlist media contract is not concrete');

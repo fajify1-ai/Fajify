@@ -143,6 +143,7 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
      'Draft changed. Reload before saving.':'Your application changed. Reopen it before saving again.',
      'Account identity verification must be approved first':'Complete account identity verification before resubmitting.',
      'A CAC or accepted alternative ID document and at least one business photo are required':'Add a business registration document and at least one business photo before resubmitting.',
+     'A CAC or accepted alternative ID document is required':'Add your business registration document before resubmitting.',
      'Complete and approve the registered location before approving this business':'Confirm your business location and request a location review.',
      'Verify your account email before submitting':'Verify your account email before submitting.',
      'Use the current account contact phone':'Use the current verified account contact phone.',
@@ -152,6 +153,10 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
    if(audience==='customer'&&request.method==='POST'&&path==='customer/paid-holds'&&[404,409].includes(upstream.status)){
     const known=['Offering unavailable','Paid offering unavailable','Merchant unavailable','Ticket category inventory changed'];
     try{const result=JSON.parse(raw);const detail=result?.error?.message??result?.message;if(known.includes(detail))message=detail;}catch{/* Keep generic fallback. */}
+   }
+   if(audience==='business'&&/^businesses\/[^/]+\/branches\/[^/]+\/(?:menu|catalogue\/[^/]+|events\/[^/]+)$/.test(path)&&[400,409].includes(upstream.status)){
+    const safe=['Set the event venue before publishing','Ticketing businesses can only publish events','Enter a valid event venue','Provide a valid latitude and longitude together'];
+    try{const detail=JSON.parse(raw)?.error?.message;if(safe.includes(detail))message=detail;}catch{/* Preserve generic error. */}
    }
    if(upstream.status===409){
     try{

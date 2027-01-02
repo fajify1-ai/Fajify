@@ -15,7 +15,7 @@ type ComponentRow={catalogueId:string;name:string;category:string;quantity:numbe
 type AddonRow={catalogueId:string;name:string;category:string;maxQuantity:number;priceMinor:string;currency:string};
 type PackageConfig={pricingModel:'per_group'|'per_guest';minGuests:number;maxGuests:number};
 type PublicPackage=PackageConfig&{components:ComponentRow[];addOns:AddonRow[]};
-type EventRow={startsAt:Date;endsAt:Date;maxGuests:number};
+type EventRow={startsAt:Date;endsAt:Date;maxGuests:number;venueLatitude:number|null;venueLongitude:number|null};
 type OfferingDetailRow=OfferingRow&{media:MediaRow[];event:EventRow|null;package:PublicPackage|null;customerReservationEnabled:boolean;customerOrderEnabled:boolean};
 const visibleReviews="NOT r.withdrawn AND r.moderation_status='visible'";
 const venueColumns=`b.id,b.business_id AS "businessId",m.display_name AS "businessName",b.name,b.address,b.timezone,
@@ -89,13 +89,13 @@ export class MarketplaceService {
  }
  async offering(id:string,c:Reader=this.pool):Promise<OfferingDetailRow>{
   const result=await c.query<OfferingRow>(`SELECT i.id,i.business_id AS "businessId",i.branch_id AS "branchId",m.display_name AS "businessName",
-   b.name AS "branchName",b.address,i.name,i.description,i.menu_photo AS "menuPhoto",i.menu_category AS "menuCategory",i.kind AS category,i.price_minor::text AS "priceMinor",i.currency
+   b.name AS "branchName",COALESCE(e.venue_address,CASE WHEN e.venue_latitude IS NOT NULL THEN e.venue_latitude::text||', '||e.venue_longitude::text END,b.address) AS address,i.name,i.description,i.menu_photo AS "menuPhoto",i.menu_category AS "menuCategory",i.kind AS category,i.price_minor::text AS "priceMinor",i.currency
    FROM customer_catalogue i JOIN business_branches b ON b.id=i.branch_id AND b.business_id=i.business_id
-   JOIN active_businesses m ON m.id=i.business_id WHERE i.id=$1 AND i.active AND i.published AND b.active AND m.status='approved'`,[id]);
+   JOIN active_businesses m ON m.id=i.business_id LEFT JOIN business_event_config e ON e.catalogue_id=i.id AND e.business_id=i.business_id AND e.branch_id=i.branch_id WHERE i.id=$1 AND i.active AND i.published AND b.active AND m.status='approved'`,[id]);
   if(!result.rowCount)throw new NotFoundException('Offering unavailable');
   const item=result.rows[0];
   const media=await c.query<MediaRow>('SELECT id,url,alt,position FROM business_public_media WHERE catalogue_id=$1 ORDER BY position',[id]);
-  const event=item.category==='event'?await c.query<EventRow>('SELECT starts_at AS "startsAt",ends_at AS "endsAt",max_guests AS "maxGuests" FROM business_event_config WHERE catalogue_id=$1',[id]):null;
+  const event=item.category==='event'?await c.query<EventRow>('SELECT starts_at AS "startsAt",ends_at AS "endsAt",max_guests AS "maxGuests",venue_latitude AS "venueLatitude",venue_longitude AS "venueLongitude" FROM business_event_config WHERE catalogue_id=$1',[id]):null;
   const config=item.category==='package'?await c.query<PackageConfig>(`SELECT p.pricing_model AS "pricingModel",p.min_guests AS "minGuests",p.max_guests AS "maxGuests"
    FROM business_public_packages p JOIN customer_catalogue i ON i.id=p.catalogue_id WHERE i.id=$1 AND ${packageReady}`,[id]):null;
   let pack:PublicPackage|null=null;

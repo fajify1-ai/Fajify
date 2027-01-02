@@ -1997,3 +1997,50 @@ html:has(.business-v2.merchant-shell),body:has(.business-v2.merchant-shell){min-
 .business-v2 .v2-door-standalone,.business-v2 .v2-door-standalone .v2-door-settings-body{margin-top:0}
 @media(max-width:600px){.business-v2 .v2-event-detail[data-section=overview][data-published-ticket=true]>.v2-event-hero{height:245px}.business-v2.merchant-shell[data-theme] .content .v2-ticket-event-actions button{min-height:100px;font-size:12px}}
 @media(max-width:340px){.business-v2.merchant-shell[data-theme] .content .v2-ticket-sold-card{padding:14px!important}.business-v2 .v2-ticket-event-actions button>span{width:38px;height:38px}.business-v2 .v2-ticket-sold-card .v2-event-data-row{font-size:13px}}
+
+
+/* Event venue: native Business V2 inputs, map tools and concise confirmation. */
+.business-v2 .v2-event-venue-form{gap:18px}
+.business-v2 .v2-event-time-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
+.business-v2 .v2-event-venue{display:grid;gap:15px;min-width:0;padding:16px;border:1px solid var(--v2-edge);border-radius:18px;background:var(--v2-card)}
+.business-v2 .v2-venue-heading{display:flex;align-items:center;gap:12px;min-width:0}
+.business-v2 .v2-venue-heading h3{font-size:15px;font-weight:700;letter-spacing:-.025em;color:var(--v2-ink);margin:0 0 4px}
+.business-v2 .v2-venue-heading p{font-size:12px;line-height:1.5;margin:0;color:var(--v2-muted)}
+.business-v2 .v2-venue-glyph,.business-v2 .v2-venue-map-icon{width:40px;height:40px;flex:0 0 40px;border-radius:13px;background:var(--v2-tint);color:var(--v2-link);display:grid;place-items:center}
+.business-v2 .v2-venue-glyph svg,.business-v2 .v2-venue-map-icon svg{width:21px;height:21px}
+.business-v2 .v2-event-venue label{font-size:12px;letter-spacing:0;text-transform:none;font-weight:600;color:var(--v2-ink)}
+.business-v2.merchant-shell[data-theme] .content .v2-event-venue input{box-sizing:border-box;background:var(--v2-field)!important;border:1px solid var(--v2-edge)!important;color:var(--v2-ink)!important;min-height:48px;height:auto;padding:11px 12px!important;transition:border-color .18s ease,box-shadow .18s ease}
+.business-v2.merchant-shell[data-theme] .content .v2-event-venue input:focus{border-color:var(--v2-red)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--v2-red) 20%,transparent);outline:none}
+.business-v2 .v2-event-venue-map{border:1px solid var(--v2-edge);border-radius:13px;background:var(--v2-field);overflow:hidden;min-width:0;margin:0}
+.business-v2 .v2-event-venue-map summary{display:flex;align-items:center;gap:10px;list-style:none;cursor:pointer;padding:10px 12px;color:var(--v2-ink);font-size:13px;font-weight:650;min-height:52px}
+.business-v2 .v2-event-venue-map summary::-webkit-details-marker{display:none}
+.business-v2 .v2-event-venue-map summary:focus-visible{outline:2px solid var(--v2-red);outline-offset:-3px;border-radius:12px}
+.business-v2 .v2-event-venue-map .v2-venue-map-icon{width:32px;height:32px;flex-basis:32px;border-radius:10px}
+.business-v2 .v2-event-venue-map .v2-venue-map-icon svg{width:18px;height:18px}
+.business-v2 .v2-venue-chevron{width:18px;height:18px;flex:none;margin-left:auto;color:var(--v2-muted);transition:transform .2s ease}
+.business-v2 .v2-event-venue-map[open] .v2-venue-chevron{transform:rotate(180deg);color:var(--v2-link)}
+.business-v2 .v2-event-venue-map[open]>summary{border-bottom:1px solid var(--v2-edge)}
+.business-v2 .v2-event-venue-map .premises-card{min-width:0;width:100%;display:grid;gap:14px;padding:14px!important;margin:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:var(--v2-ink);animation:v2-venue-reveal .22s ease-out}
+@keyframes v2-venue-reveal{from{opacity:.35;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+.business-v2 .v2-event-venue-map .premises-intro{display:grid;gap:5px}
+.business-v2 .v2-event-venue-map .premises-intro h3{font-size:13px;color:var(--v2-ink);font-weight:650}
+.business-v2 .v2-event-venue-map .premises-intro p,.business-v2 .v2-event-venue-map p{font-size:12px;color:var(--v2-muted);overflow-wrap:anywhere}
+.business-v2 .v2-event-venue-map .pin-tools,.business-v2 .v2-event-venue-map .address-lookup{display:grid;gap:8px;min-width:0}
+.business-v2.merchant-shell[data-theme] .content .v2-event-venue-map :is(.pin-tools>.faji-primary,.location-map-controls>.faji-outline,.address-lookup>.faji-outline){color:var(--v2-link)!important;background:var(--v2-card)!important;border:1px solid var(--v2-edge)!important;border-radius:11px!important;height:auto;min-height:44px;font-size:12px;font-weight:650;padding:10px 12px;white-space:normal}
+.business-v2 .v2-event-venue-map .location-map-controls{min-width:0}
+.business-v2 .v2-event-venue-map .location-map-controls.is-map-open{border-radius:13px;overflow:hidden}
+.business-v2 .v2-event-venue-map .address-lookup ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.business-v2 .v2-event-venue-map .address-lookup li button{font-size:12px;text-align:left;line-height:1.4;white-space:normal;overflow-wrap:anywhere}
+.business-v2 .v2-event-venue-map .premises-address{padding:12px;border:1px solid var(--v2-edge);border-radius:12px;background:var(--v2-card);overflow-wrap:anywhere}
+.business-v2 .v2-event-venue-map .premises-address strong{font-size:12px;color:var(--v2-ink)}
+.business-v2 .v2-event-venue-map p[role=status]{border-left:2px solid var(--v2-red);padding:9px 11px;border-radius:8px;background:var(--v2-tint);color:var(--v2-ink);margin:0}
+.business-v2 .v2-venue-pin{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;border:1px solid var(--v2-edge);background:var(--v2-field);min-width:0}
+.business-v2 .v2-venue-pin-check{width:30px;height:30px;border-radius:10px;background:var(--v2-tint);color:var(--v2-link);display:grid;place-items:center}
+.business-v2 .v2-venue-pin-check svg{width:17px;height:17px}
+.business-v2 .v2-venue-pin strong,.business-v2 .v2-venue-pin small{display:block;line-height:1.5;font-size:12px;overflow-wrap:anywhere}
+.business-v2 .v2-venue-pin small{font-size:10px;color:var(--v2-muted);font-variant-numeric:tabular-nums}
+.business-v2 .v2-venue-pin button{color:var(--v2-link);font-size:11px;font-weight:650;min-height:44px;padding:4px 0}
+.business-v2 .v2-venue-save{width:100%;font-weight:650}
+@media(min-width:640px){.business-v2 .v2-event-time-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.business-v2 .v2-event-venue{padding:20px}.business-v2 .v2-event-venue-map .premises-card{padding:18px!important}}
+@media(max-width:350px){.business-v2 .v2-event-venue{padding:12px}.business-v2 .v2-venue-pin{grid-template-columns:26px minmax(0,1fr);padding:9px}.business-v2 .v2-venue-pin button{grid-column:2;justify-self:start;min-height:44px}}
+@media(prefers-reduced-motion:reduce){.business-v2 .v2-event-venue-map .premises-card{animation:none}.business-v2 .v2-event-venue-map .v2-venue-chevron,.business-v2 .v2-event-venue input{transition:none}}

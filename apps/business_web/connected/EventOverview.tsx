@@ -7,6 +7,7 @@ import {BusinessLoading,BusinessState as State} from './BusinessLoading';
 import DashboardIcon from './DashboardIcon';
 import {formatPayoutMinor,readPayoutMinor} from './payoutAmounts';
 import {type useMerchantEventData,eventDisplayRows} from './merchantEventData';
+import {eventVenueLabel} from './eventVenue';
 import {eventDateLabel,eventListPhase,eventListSlot,pastEventCapacity,compactNaira,useEventClock,featuredEventTiming,featuredEventVenue} from './eventPresentation';
 import {validEventEarnings,type EventEarningsReport,validEventLedger,type EventLedgerReport} from './EventEarnings';
 import {validRating,validScore,knownCapacity} from './arrivalDisplay';
@@ -68,7 +69,7 @@ export default function EventOverview({remote,overview,finance,slots,catalogue,b
  const score=validScore(overview.data?.health_score),rating=validRating(overview.data?.customer_rating);
  const ledger=readPayoutMinor(finance.data?.payableMinor,true);
  const date=(s?:string,ended=false)=>eventDateLabel(s,locale,now,ended)||tr('Schedule not available');
- const place=(e:EventEntry)=>referenceReview&&e.item.referenceVenue?e.item.referenceVenue:venue;
+ const place=(e:EventEntry)=>referenceReview&&e.item.referenceVenue?e.item.referenceVenue:eventVenueLabel(e.item,venue);
  const report=referenceReview&&validEventEarnings(finance.data?.eventEarnings)?finance.data!.eventEarnings:null;
  const eventLedger=!finance.loading&&!finance.error&&validEventLedger(finance.data?.eventLedger)?finance.data!.eventLedger:null;
  const fmt=(v:bigint)=>compactNaira(v)??formatPayoutMinor(v).replace(/\.00$/,'');

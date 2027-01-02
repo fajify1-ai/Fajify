@@ -967,7 +967,7 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
   const isRestaurant=deferredKind==='restaurant',fixed=deferredKind!=='mobile tickets';
   const deferredName='Deferred synthetic '+deferredKind;
   const deferredSetup=isRestaurant?{...setup,locationDeferred:true}:{...setup,kind:'tickets',fixed,categoryLabel:'',menu:[],reservation:undefined,locationDeferred:true};
-  const deferredFields={...fields,...(!isRestaurant?{category:'other',services:['tickets']}:{}),...(!fixed?{bizAddr:''}:{}),city:'',lga:'',v2:JSON.stringify(deferredSetup)};
+  const deferredFields={...fields,...(!isRestaurant?{category:'other',services:['tickets']}:{}),...(!isRestaurant?{bizAddr:''}:{}),city:'',lga:'',v2:JSON.stringify(deferredSetup)};
   const deferredDraft=await api().put(draftRoute).set(authenticated).send({revision:nextRevision,step:8,businessName:deferredName,fields:JSON.stringify(deferredFields)});
   assert.equal(deferredDraft.status,200,JSON.stringify(deferredDraft.body));
   const deferredRevision=deferredDraft.body.data.revision;
@@ -979,7 +979,7 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
   assert.equal((await api().post(deferredBase+'/verification-documents').set(authenticated).send({name:'cac.pdf',mime:'application/pdf',base64:pdf,documentType:'business_registration'})).status,200);
   const clearedDeferred=await clearDeferred();assert.equal(clearedDeferred.status,200,'location may be finished from settings later');nextRevision=clearedDeferred.body.data.revision;
   const deferredWorkspace=await api().get(deferredBase+'/workspace').set(authenticated);
-  assert.equal(deferredWorkspace.status,200);assert.equal(deferredWorkspace.body.location_deferred,true);assert.equal(deferredWorkspace.body.location_verified,false);assert.equal(deferredWorkspace.body.location_photo_added,false);
+  assert.equal(deferredWorkspace.status,200);assert.equal(deferredWorkspace.body.location_deferred,isRestaurant);assert.equal(deferredWorkspace.body.location_verified,false);assert.equal(deferredWorkspace.body.location_photo_added,false);
   assert.deepEqual(deferredWorkspace.body.reservation_setup,isRestaurant?{...setup.reservation,opensMinute:0,closesMinute:1440}:null);
   const dbCatalogue=await owner.query('SELECT published,kind FROM business_catalogue WHERE business_id=$1',[deferredId]);assert.ok(dbCatalogue.rows.every(row=>!row.published),'no reservation publication created');
   const deferredBank=deferredBase+'/payout-account';
@@ -992,9 +992,9 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
   assert.equal((await api().put(deferredBank).set(authenticated).send({...manuallyEntered,accountNumber:'1111111111'})).status,409,'submitted evidence cannot be silently replaced');
   assert.equal((await owner.query('SELECT count(*)::int AS n FROM merchant_recipients WHERE business_id=$1',[deferredId])).rows[0].n,0);
   const service=new BusinessApprovalService(runtime);
-  await assert.rejects(service.review('synthetic-admin',deferredId,'approved'),{status:409});
-  assert.equal((await api().post(deferredBase+'/verification-documents').set(authenticated).send({name:'front.png',mime:'image/png',base64:validPng,documentType:'business_photo'})).status,200);
-  await assert.rejects(service.review('synthetic-admin',deferredId,'approved'),{status:409});
+  if(isRestaurant)await assert.rejects(service.review('synthetic-admin',deferredId,'approved'),{status:409});
+  if(isRestaurant)assert.equal((await api().post(deferredBase+'/verification-documents').set(authenticated).send({name:'front.png',mime:'image/png',base64:validPng,documentType:'business_photo'})).status,200);
+  if(isRestaurant)await assert.rejects(service.review('synthetic-admin',deferredId,'approved'),{status:409});
   let reviewRevision=0;
   if(deferredKind==='mobile tickets'){
    const original=(await owner.query('SELECT snapshot FROM web_business_submissions WHERE application_id=$1',[deferredId])).rows[0].snapshot;
@@ -1013,7 +1013,19 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
    const after=(await owner.query('SELECT snapshot FROM web_business_submissions WHERE application_id=$1',[deferredId])).rows[0].snapshot;
    assert.equal(after.businessName,'Corrected mobile venue');assert.deepEqual(after.v2,original.v2);assert.equal(after.category,original.category);assert.deepEqual(after.services,original.services);assert.equal(after.scale,original.scale);assert.deepEqual(after.location,original.location);assert.equal(after.business.address,branchBefore);
    assert.equal((await owner.query('SELECT address FROM business_branches WHERE id=$1',[deferredWorkspace.body.registered_branch_id])).rows[0].address,branchBefore);
-   await assert.rejects(service.review('synthetic-admin',deferredId,'approved',undefined,reviewRevision),{status:409,message:'Complete and approve the registered location before approving this business'});
+   assert.equal((await service.review('synthetic-admin',deferredId,'approved',undefined,reviewRevision)).status,'approved');
+  }
+  if(!isRestaurant){
+   if(deferredKind!=='mobile tickets')assert.equal((await service.review('synthetic-admin',deferredId,'approved',undefined,reviewRevision)).status,'approved');
+   const branchId=deferredWorkspace.body.registered_branch_id;
+   const item=(await owner.query("INSERT INTO business_catalogue(business_id,branch_id,name,kind,price_minor,currency,published) VALUES($1,$2,'Venue required','event',10000,'NGN',false) RETURNING id",[deferredId,branchId])).rows[0].id;
+   await owner.query("INSERT INTO business_event_config(catalogue_id,business_id,branch_id,starts_at,ends_at,max_guests) VALUES($1,$2,$3,now()+interval '2 days',now()+interval '3 days',10)",[item,deferredId,branchId]);
+   await assert.rejects(owner.query("UPDATE business_catalogue SET published=true WHERE id=$1",[item]),{code:'23514',message:'Set the event venue before publishing'});
+   await assert.rejects(owner.query("INSERT INTO business_catalogue(business_id,branch_id,name,kind,price_minor,currency,published) VALUES($1,$2,'Not a ticket','product',10000,'NGN',true)",[deferredId,branchId]),{code:'23514',message:'Ticketing businesses can only publish events'});
+   await owner.query("UPDATE business_event_config SET venue_address='Manual event venue' WHERE catalogue_id=$1",[item]);
+   await owner.query("UPDATE business_catalogue SET published=true WHERE id=$1",[item]);
+   assert.equal((await owner.query("SELECT published FROM business_catalogue WHERE id=$1",[item])).rows[0].published,true);
+   continue;
   }
   const deferredBranch=deferredWorkspace.body.registered_branch_id;
   const loc='/api/v1/businesses/'+deferredId+'/branches/'+deferredBranch+'/location';

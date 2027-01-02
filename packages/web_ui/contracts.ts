@@ -4972,6 +4972,9 @@ export interface components {
             startsAt: string;
             endsAt: string;
             maxGuests: number;
+            venueAddress?: string;
+            venueLatitude?: number;
+            venueLongitude?: number;
         };
         PackageLine: {
             catalogueId: string;
@@ -5028,6 +5031,8 @@ export interface components {
             position: number;
         };
         EventView: {
+            venueLatitude?: number | null;
+            venueLongitude?: number | null;
             /** Format: date-time */
             startsAt: string;
             /** Format: date-time */
@@ -7625,6 +7630,9 @@ export interface operations {
                         /** Format: date-time */
                         ends_at: string;
                         max_guests: number;
+                        venue_address?: string | null;
+                        venue_latitude?: number | null;
+                        venue_longitude?: number | null;
                         inventory: {
                             capacity: number;
                             issued: number;
