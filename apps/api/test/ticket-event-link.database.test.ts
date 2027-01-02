@@ -2,6 +2,9 @@ import 'reflect-metadata';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {MarketplaceController} from '../src/customer/marketplace.controller';
 import {Pool} from 'pg';
 import {VersioningType,type INestApplication} from '@nestjs/common';
 import {Test} from '@nestjs/testing';
@@ -62,11 +65,11 @@ test('Ticket event public links are globally unique, historical, published-only 
    return event;
   };
   const a=await createEvent(first,'Pool Party'),b=await createEvent(other,'Rooftop party'),p=await createEvent(pending,'Private draft'),a2=await createEvent(first,'Other event'),branchEvent=await createEvent({...first,branch:secondBranch},'Cross-branch Event');
-  const mod=await Test.createTestingModule({controllers:[MerchantTicketCommerceController,PublicTicketCommerceController],providers:[
+  const mod=await Test.createTestingModule({controllers:[MerchantTicketCommerceController,PublicTicketCommerceController,MarketplaceController],providers:[
    IdentityGuard,AccountGuard,CustomerWriteGuard,
    {provide:IDENTITY_VERIFIER,useValue:{verifyAccessToken:async(subject:string)=>Object.values(subjects).includes(subject)?identity(subject):null}},
    {provide:DATABASE_POOL,useValue:runtime},{provide:AccessService,useValue:access},
-   {provide:CommerceLifecycle,useValue:commerce},
+   {provide:CommerceLifecycle,useValue:commerce},{provide:MarketplaceService,useValue:new MarketplaceService(runtime,customers)},
   ]}).compile();
   const nest=mod.createNestApplication();app=nest;nest.setGlobalPrefix('api');nest.enableVersioning({type:VersioningType.URI});await nest.init();
   const http=request(nest.getHttpServer());
@@ -105,6 +108,30 @@ test('Ticket event public links are globally unique, historical, published-only 
   await assert.rejects(management.configureEvent(subjects.foreign,first.business,first.branch,a2,{...eventTimes,venueAddress:'Wrong tenant'}));
   assert.equal((await marketplace.offering(a)).address,'Synthetic Pool Venue');
   assert.equal((await management.event(subjects.owner,first.business,first.branch,a2)).venue_address,'Synthetic Rooftop Venue');
+  // Separate display-quality bytes, exact tenant, idempotent create, legacy compatibility and publication gate.
+  const thumb=Buffer.from(readFileSync(resolve(__dirname,'../../ticket_web/test/fixtures/uploaded-event-jpeg.b64'),'utf8').trim(),'base64');
+  const jpeg=(b:Buffer)=>'data:image/jpeg;base64,'+b.toString('base64');
+  // Valid JPEG COM segment keeps the image valid while making the uploaded content distinct.
+  const full=Buffer.concat([thumb.subarray(0,2),Buffer.from([255,254,0,5,72,68,33]),thumb.subarray(2)]);
+  const menu={requestKey:randomUUID(),name:'Artwork fixture',description:'',category:'Events',photo:jpeg(thumb),eventArtwork:jpeg(full),priceMinor:100000,published:false,kind:'event'};
+  const savedArtwork=await merchant.saveMenu(subjects.owner,first.business,first.branch,menu);
+  const artworkId=savedArtwork.id as string,artworkPath='/api/v1/discovery/events/'+artworkId+'/artwork';
+  assert.equal((await merchant.saveMenu(subjects.owner,first.business,first.branch,menu)).id,artworkId);
+  await assert.rejects(merchant.saveMenu(subjects.owner,first.business,first.branch,{...menu,eventArtwork:jpeg(thumb)}),{status:409});
+  await assert.rejects(merchant.saveMenu(subjects.foreign,first.business,first.branch,{...menu,id:artworkId}),{status:403});
+  await http.get(artworkPath).expect(404);
+  await admin.query('UPDATE business_catalogue SET published=true WHERE id=$1',[artworkId]);
+  const artworkResponse=await http.get(artworkPath).expect(200);
+  assert.equal(artworkResponse.headers['content-type'],'image/jpeg');assert.equal(artworkResponse.headers['cache-control'],'no-store');
+  assert.deepEqual(artworkResponse.body,full);
+  const {eventArtwork:discardedArtwork,...legacyMenu}=menu;void discardedArtwork;
+  await merchant.saveMenu(subjects.owner,first.business,first.branch,{...legacyMenu,id:artworkId,published:true});
+  assert.deepEqual((await http.get(artworkPath).expect(200)).body,full,'legacy metadata edit retains HD');
+  assert.equal((await marketplace.offering(artworkId)).media[0].url,jpeg(thumb),'catalogue JSON contains only the thumbnail');
+  await merchant.saveMenu(subjects.owner,first.business,first.branch,{...legacyMenu,id:artworkId,published:true,eventArtwork:''});
+  assert.deepEqual((await http.get(artworkPath).expect(200)).body,thumb,'legacy photo fallback remains available');
+  await admin.query('UPDATE business_catalogue SET published=false WHERE id=$1',[artworkId]);await http.get(artworkPath).expect(404);
+  console.log('PASS event artwork: separate binary, idempotency, draft denial and legacy fallback');
   const publicRead=await http.get(publicPath(slug.toUpperCase())).expect(200);
   assert.equal(publicRead.headers['cache-control'],'no-store');
   assert.deepEqual(publicRead.body,{slug,eventId:a,relatedEvents:[]});

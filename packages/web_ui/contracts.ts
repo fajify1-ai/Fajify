@@ -4896,6 +4896,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/discovery/events/{id}/artwork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MarketplaceController_eventArtwork_v1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6593,6 +6609,7 @@ export interface components {
             category: string;
             description: string;
             photo: string;
+            eventArtwork?: string;
             priceMinor: number;
             published: boolean;
         };
@@ -16105,6 +16122,27 @@ export interface operations {
                     "application/json": {
                         ticket: boolean;
                     };
+                };
+            };
+        };
+    };
+    MarketplaceController_eventArtwork_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
                 };
             };
         };

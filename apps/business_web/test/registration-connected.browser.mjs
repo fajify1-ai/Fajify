@@ -304,7 +304,7 @@ try{
     }),'base64');
     assert.ok(portrait.length<5*1024*1024);
     await photoInput.setInputFiles({name:'portrait.png',mimeType:'image/png',buffer:portrait});
-    await page.waitForFunction(()=>document.querySelector('.menu-sheet .photo-target img')?.naturalWidth>100);
+    await page.waitForFunction(()=>document.querySelector('.menu-sheet .photo-target img')?.naturalHeight===1920);
     for(const width of [320,390,768,1440]){
       await page.setViewportSize({width,height:900});
       const g=await geometry();
@@ -315,14 +315,18 @@ try{
       assert.ok(Math.abs(sourceRatio-1600/2600)<0.02,'stored portrait composition must be preserved');
     }
     await page.setViewportSize(viewport);
-    await photoInput.setInputFiles({name:'one-pixel-final.jpg',mimeType:'image/jpeg',buffer:jpg});
-    await page.waitForFunction(()=>document.querySelector('.menu-sheet .photo-target img')?.naturalHeight===1);
+    await photoInput.setInputFiles({name:'portrait-final.png',mimeType:'image/png',buffer:portrait});
+    await page.waitForFunction(()=>document.querySelector('.menu-sheet .photo-target img')?.naturalHeight===1920);
     await page.locator('.menu-sheet input[name=name]').fill('Private draft event');await page.locator('.menu-sheet input[name=price]').fill('2500');
     const photoWrite=page.waitForResponse(r=>r.url().endsWith('/menu')&&r.request().method()==='POST');
     await page.getByRole('button',{name:'Save draft and continue',exact:true}).click();
     const savedPhoto=await photoWrite;assert.equal(savedPhoto.status(),201);
     const photoBody=savedPhoto.request().postDataJSON();
     assert.match(photoBody.photo,/^data:image\/jpeg;base64,\/9j\//);assert.ok(photoBody.photo.length<=44000);
+    assert.match(photoBody.eventArtwork,/^data:image\/jpeg;base64,\/9j\//);assert.ok(photoBody.eventArtwork.length<=900000);
+    const savedDimensions=await page.evaluate(async src=>{const img=new Image();img.src=src;await img.decode();return {width:img.naturalWidth,height:img.naturalHeight}},photoBody.eventArtwork);
+    assert.equal(savedDimensions.height,1920);assert.ok(Math.abs(savedDimensions.width/savedDimensions.height-1600/2600)<0.02);
+    console.log('PASS uploaded event artwork retains 1920px flyer separately from catalogue thumbnail.');
     assert.equal(pendingItems.find(item=>item.kind==='event').menu_photo,photoBody.photo);
     console.log('PASS event flyer: tiny JPEG and PNG accepted, invalid and oversized images rejected before save.');
     await page.locator('.v2-event-schedule input[name=start]').fill('2028-01-05T17:00');

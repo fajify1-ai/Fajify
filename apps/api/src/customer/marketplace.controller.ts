@@ -28,6 +28,12 @@ export class MarketplaceController {
  async cover(@Param('id',new ParseUUIDPipe()) id:string){
   return new StreamableFile(await this.service.venueCover(id),{type:'image/jpeg'});
  }
+ @Get('events/:id/artwork') @ApiProduces('image/jpeg') @resourceId()
+ @ApiOkResponse({schema:{type:'string',format:'binary'}})
+ @Header('Cache-Control','no-store') @Header('X-Content-Type-Options','nosniff')
+ async eventArtwork(@Param('id',new ParseUUIDPipe()) id:string){
+  return new StreamableFile(await this.service.eventArtwork(id),{type:'image/jpeg'});
+ }
  @Get('venues/:id/reviews') @ApiOkResponse({type:ReviewPage}) @resourceId() @pagination()
  reviews(@Param('id',new ParseUUIDPipe()) id:string,@Query(validated(PageQuery)) input:PageQuery){return this.service.reviews(id,input);}
  @Get('plans') @ApiOkResponse({type:PlanPage}) @pagination() @venueFilters()

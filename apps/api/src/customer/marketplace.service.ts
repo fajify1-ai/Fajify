@@ -1,3 +1,4 @@
+import {eventJpeg} from '../business/event-artwork';
 import {recordMerchantActivity} from '../business/merchant-activity';
 import {BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, ServiceUnavailableException} from '@nestjs/common';
 import {Pool, type PoolClient} from 'pg';
@@ -85,6 +86,18 @@ export class MarketplaceService {
    ${venueFrom} AND b.id=$1 AND (${publishedBrandCover})`,[id]);
   const image=brandedVenueCover(result.rows[0]?.image);
   if(!image)throw new NotFoundException('Venue cover unavailable');
+  return image;
+ }
+ async eventArtwork(id:string){
+  // Same publication and merchant/branch visibility predicates as offering().
+  const result=await this.pool.query<{image:Buffer|null,legacy:string|null}>(`SELECT a.image,i.menu_photo AS legacy
+   FROM customer_catalogue i JOIN business_branches b ON b.id=i.branch_id AND b.business_id=i.business_id
+   JOIN active_businesses m ON m.id=i.business_id
+   LEFT JOIN ticket_event_artwork a ON a.catalogue_id=i.id AND a.business_id=i.business_id AND a.branch_id=i.branch_id
+   WHERE i.id=$1 AND i.kind='event' AND i.active AND i.published AND b.active AND m.status='approved'`,[id]);
+  const row=result.rows[0];
+  const image=row?.image??eventJpeg(row?.legacy,56000);
+  if(!image)throw new NotFoundException('Event artwork unavailable');
   return image;
  }
  async offering(id:string,c:Reader=this.pool):Promise<OfferingDetailRow>{

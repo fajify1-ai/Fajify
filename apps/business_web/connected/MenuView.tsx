@@ -1,6 +1,7 @@
 'use client';
 import { useBusinessLanguage } from './businessLanguage';
 import {thumbnail} from './thumbnail';
+import {eventArtworkPhotos} from './eventArtwork';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { money, platform, useResource, requestKey } from '@faji/web-ui/client';
 import type { MerchantRow } from '@faji/web-ui/types';
@@ -164,6 +165,7 @@ export function MenuSheet({
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [photo, setPhoto] = useState(item?.menu_photo ?? (eventFlow?copyPhoto:'')),
+    [artwork,setArtwork]=useState<string|undefined>(undefined),
     [key] = useState(requestKey);
   const forAvailability = availabilityName !== undefined;
   const categories = Array.from(
@@ -229,6 +231,7 @@ export function MenuSheet({
         description: String(form.get('description')),
         kind: item?.kind ?? (eventFlow?'event':String(form.get('kind'))),
         photo,
+        ...(eventFlow&&artwork!==undefined?{eventArtwork:artwork}:{}),
         category,
         published,
       });
@@ -247,7 +250,7 @@ export function MenuSheet({
     }
   }
   const photoGraphic = photo ? (
-              <img src={photo} alt={tr("Item preview")} />
+              <img src={artwork||photo} alt={tr("Item preview")} />
             ) : (
               <svg
                 width="32"
@@ -321,7 +324,8 @@ export function MenuSheet({
                 setBusy(true);
                 setError('');
                 try {
-                  setPhoto(await thumbnail(file, eventFlow ? null : 1));
+                  if(eventFlow){const result=await eventArtworkPhotos(file);setPhoto(result.thumbnail);setArtwork(result.artwork);}
+                  else setPhoto(await thumbnail(file,1));
                 } catch {
                   setError('Choose a valid JPG or PNG up to 5 MB.');
                 } finally {
@@ -332,7 +336,7 @@ export function MenuSheet({
           </span>
         </label>
         {photo && (
-          <button type="button" onClick={() => setPhoto('')}>
+          <button type="button" onClick={() => {setPhoto('');if(eventFlow)setArtwork('');}}>
             {tr("Remove photo")}
           </button>
         )}

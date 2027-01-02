@@ -24,6 +24,19 @@ async function handler(request:NextRequest){
    return Response.json({slug:body.slug,eventId:body.eventId,relatedEvents:(body.relatedEvents??[]).filter((e:{slug?:string,eventId?:string})=>validSlug(e.slug)&&typeof e.eventId==='string'&&uuidPattern.test(e.eventId)).map((e:{slug:string,eventId:string})=>({slug:e.slug,eventId:e.eventId}))},{headers:secure});
   }catch{return fail('Event unavailable.',503)}
  }
+ if(request.method==='GET'&&/^discovery\/events\/[0-9a-f-]{36}\/artwork$/i.test(path)){
+  try{
+   const id=path.split('/')[2];if(!uuidPattern.test(id))return fail('Event not found.',404);
+   const {api}=authConfiguration();
+   const result=await fetch(new URL('/api/v1/discovery/events/'+id+'/artwork',api),{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
+   if(!result.ok)return fail('Event artwork unavailable.',result.status===404?404:503);
+   const max=675000;
+   if(result.headers.get('content-type')?.split(';')[0]!=='image/jpeg'||Number(result.headers.get('content-length'))>max)return fail('Event artwork unavailable.',503);
+   const body=await result.arrayBuffer();
+   if(!body.byteLength||body.byteLength>max)return fail('Event artwork unavailable.',503);
+   return new Response(body,{headers:{...secure,'content-type':'image/jpeg'}});
+  }catch{return fail('Event artwork unavailable.',503)}
+ }
  if(!ticketRoute(path,request.method))return fail('This operation is unavailable.',404);
  try{
   if(path==='customer/paid-holds'&&request.method==='POST'){

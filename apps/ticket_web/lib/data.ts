@@ -37,7 +37,13 @@ export function toStoreEvent(detail:Schema<'OfferingDetail'>,inventory:Schema<'W
  return {id:detail.id,slug,name:detail.name,startsAt:detail.event.startsAt,endsAt:detail.event.endsAt,location:detail.address||undefined,venueLatitude:detail.event.venueLatitude,venueLongitude:detail.event.venueLongitude,description:detail.description??undefined,imageUrl:offeringImages(detail)[0],aggregateRemaining:inventory.remaining,classes:out.map(c=>({...c,remaining:sold?0:c.remaining}))};
 }
 function offeringImages(detail:Schema<'OfferingDetail'>):string[]{
- return Array.from(new Set((detail.media??[]).map(row=>mediaUrl(row.url)).filter((v):v is string=>typeof v==='string')));
+ return Array.from(new Set((detail.media??[]).map(row=>{
+  const url=mediaUrl(row.url);
+  // The first-party menu thumbnail identifies uploaded event artwork. Fetch
+  // display-quality bytes separately (API falls back to the original thumbnail).
+  return url?.startsWith('data:image/jpeg;base64,')&&detail.category==='event'&&row.id===detail.id&&uuidPattern.test(detail.id)
+   ?'/api/platform/discovery/events/'+detail.id+'/artwork':url;
+ }).filter((v):v is string=>typeof v==='string')));
 }
 export function makeStore(detail:Schema<'OfferingDetail'>,venue:Schema<'VenueDetail'>|null,events:TicketStoreEvent[]):TicketStoreData{
  const sameVenue=venue?.id===detail.branchId&&venue.businessId===detail.businessId?venue:null;
