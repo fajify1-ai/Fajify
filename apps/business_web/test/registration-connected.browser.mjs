@@ -348,7 +348,7 @@ try{
       const style=getComputedStyle(el),field=getComputedStyle(input);
       return {overflow:document.documentElement.scrollWidth>innerWidth,inside:[input,map,pin].every(inside),inputHeight:input.getBoundingClientRect().height,color:style.backgroundColor,field:field.backgroundColor};
      });
-     assert.equal(result.overflow,false,theme+' '+width);assert.equal(result.inside,true,theme+' '+width);assert.ok(result.inputHeight>=44);assert.notEqual(result.color,result.field);
+     assert.equal(result.overflow,false,theme+' '+width);assert.equal(result.inside,true,theme+' '+width);assert.ok(result.inputHeight>=44,theme+' '+width+' venue field height '+result.inputHeight);assert.notEqual(result.color,result.field,theme+' '+width+' venue field contrast');
      if(process.env.REGISTRATION_CAPTURE_DIR)await page.screenshot({path:process.env.REGISTRATION_CAPTURE_DIR+'/event-venue-'+theme+'-'+width+'.png',fullPage:true});
     }
     await page.locator('.merchant-shell').evaluate((el,t)=>el.dataset.theme=t,originalTheme);

@@ -2009,8 +2009,8 @@ html:has(.business-v2.merchant-shell),body:has(.business-v2.merchant-shell){min-
 .business-v2 .v2-venue-glyph,.business-v2 .v2-venue-map-icon{width:40px;height:40px;flex:0 0 40px;border-radius:13px;background:var(--v2-tint);color:var(--v2-link);display:grid;place-items:center}
 .business-v2 .v2-venue-glyph svg,.business-v2 .v2-venue-map-icon svg{width:21px;height:21px}
 .business-v2 .v2-event-venue label{font-size:12px;letter-spacing:0;text-transform:none;font-weight:600;color:var(--v2-ink)}
-.business-v2 .v2-event-venue input{background:var(--v2-field)!important;border:1px solid var(--v2-edge)!important;color:var(--v2-ink)!important;min-height:48px;transition:border-color .18s ease,box-shadow .18s ease}
-.business-v2 .v2-event-venue input:focus{border-color:var(--v2-red)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--v2-red) 20%,transparent);outline:none}
+.business-v2.merchant-shell[data-theme] .content .v2-event-venue input{box-sizing:border-box;background:var(--v2-field)!important;border:1px solid var(--v2-edge)!important;color:var(--v2-ink)!important;min-height:48px;height:auto;padding:11px 12px!important;transition:border-color .18s ease,box-shadow .18s ease}
+.business-v2.merchant-shell[data-theme] .content .v2-event-venue input:focus{border-color:var(--v2-red)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--v2-red) 20%,transparent);outline:none}
 .business-v2 .v2-event-venue-map{border:1px solid var(--v2-edge);border-radius:13px;background:var(--v2-field);overflow:hidden;min-width:0;margin:0}
 .business-v2 .v2-event-venue-map summary{display:flex;align-items:center;gap:10px;list-style:none;cursor:pointer;padding:10px 12px;color:var(--v2-ink);font-size:13px;font-weight:650;min-height:52px}
 .business-v2 .v2-event-venue-map summary::-webkit-details-marker{display:none}
@@ -2026,7 +2026,7 @@ html:has(.business-v2.merchant-shell),body:has(.business-v2.merchant-shell){min-
 .business-v2 .v2-event-venue-map .premises-intro h3{font-size:13px;color:var(--v2-ink);font-weight:650}
 .business-v2 .v2-event-venue-map .premises-intro p,.business-v2 .v2-event-venue-map p{font-size:12px;color:var(--v2-muted);overflow-wrap:anywhere}
 .business-v2 .v2-event-venue-map .pin-tools,.business-v2 .v2-event-venue-map .address-lookup{display:grid;gap:8px;min-width:0}
-.business-v2 .v2-event-venue-map .pin-tools>.faji-primary,.business-v2 .v2-event-venue-map .location-map-controls>.faji-outline,.business-v2 .v2-event-venue-map .address-lookup>.faji-outline{color:var(--v2-link)!important;background:var(--v2-card)!important;border:1px solid var(--v2-edge)!important;border-radius:11px!important;height:auto;min-height:44px;font-size:12px;font-weight:650;padding:10px 12px;white-space:normal}
+.business-v2.merchant-shell[data-theme] .content .v2-event-venue-map :is(.pin-tools>.faji-primary,.location-map-controls>.faji-outline,.address-lookup>.faji-outline){color:var(--v2-link)!important;background:var(--v2-card)!important;border:1px solid var(--v2-edge)!important;border-radius:11px!important;height:auto;min-height:44px;font-size:12px;font-weight:650;padding:10px 12px;white-space:normal}
 .business-v2 .v2-event-venue-map .location-map-controls{min-width:0}
 .business-v2 .v2-event-venue-map .location-map-controls.is-map-open{border-radius:13px;overflow:hidden}
 .business-v2 .v2-event-venue-map .address-lookup ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
@@ -2042,5 +2042,5 @@ html:has(.business-v2.merchant-shell),body:has(.business-v2.merchant-shell){min-
 .business-v2 .v2-venue-pin button{color:var(--v2-link);font-size:11px;font-weight:650;min-height:44px;padding:4px 0}
 .business-v2 .v2-venue-save{width:100%;font-weight:650}
 @media(min-width:640px){.business-v2 .v2-event-time-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.business-v2 .v2-event-venue{padding:20px}.business-v2 .v2-event-venue-map .premises-card{padding:18px!important}}
-@media(max-width:350px){.business-v2 .v2-event-venue{padding:12px}.business-v2 .v2-venue-pin{grid-template-columns:26px minmax(0,1fr);padding:9px}.business-v2 .v2-venue-pin button{grid-column:2;justify-self:start;min-height:36px}}
+@media(max-width:350px){.business-v2 .v2-event-venue{padding:12px}.business-v2 .v2-venue-pin{grid-template-columns:26px minmax(0,1fr);padding:9px}.business-v2 .v2-venue-pin button{grid-column:2;justify-self:start;min-height:44px}}
 @media(prefers-reduced-motion:reduce){.business-v2 .v2-event-venue-map .premises-card{animation:none}.business-v2 .v2-event-venue-map .v2-venue-chevron,.business-v2 .v2-event-venue input{transition:none}}
