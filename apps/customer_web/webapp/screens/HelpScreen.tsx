@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { requestKey } from '@faji/web-ui/client'
 import type { Schema } from '@faji/web-ui/types'
 import type { NavigateFn } from '../App'
@@ -10,6 +10,8 @@ import { useDarkMode } from '../store/darkMode'
 type Props = {
  navigate: NavigateFn
  onSendSupport?: (input: Schema<'SupportInput'>) => Promise<void>
+ history?:ReactNode
+ resourceContext?:{category:'reservation'|'order';resourceId:string}
 }
 
 const topics = [
@@ -21,7 +23,7 @@ const topics = [
   { icon: 'message', category: 'other', title: 'Other Questions', desc: 'Browse all FAQs or ask us anything' },
 ] as const
 
-export default function HelpScreen({ navigate,onSendSupport }: Props) {
+export default function HelpScreen({ navigate,onSendSupport,history,resourceContext }: Props) {
   const { dark } = useDarkMode()
   const { locale, tr } = useCustomerLanguage()
   const [query, setQuery] = useState('')
@@ -48,7 +50,7 @@ export default function HelpScreen({ navigate,onSendSupport }: Props) {
   async function sendSupport(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!onSendSupport || inFlight.current) return
-    const payload = { category, subject: subject.trim(), message: message.trim() }
+    const payload = { category:resourceContext?.category??category, ...(resourceContext?{resourceId:resourceContext.resourceId}:{}), subject: subject.trim(), message: message.trim() }
     if (!payload.subject || !payload.message) {
       setStatus('invalid')
       return
@@ -131,6 +133,7 @@ export default function HelpScreen({ navigate,onSendSupport }: Props) {
           </div>
           <form onSubmit={sendSupport} aria-busy={status === 'sending'} className="mt-6 grid gap-4 rounded-[18px] border p-5" style={{ background: surface, borderColor: border, color: ink }}>
             <h2 className="m-0 text-lg font-bold">{tr('Send a support request')}</h2>
+            {resourceContext&&<p className="text-sm [overflow-wrap:anywhere]">{tr(resourceContext.category==='reservation'?'Reservation':'Order')} · {tr('Reference')}: {resourceContext.resourceId}</p>}
             <label className="grid gap-1.5 text-sm font-semibold">
               {tr('Subject')}
               <input ref={subjectRef} value={subject} onChange={event => setSubject(event.target.value)} required maxLength={160} disabled={status === 'sending'} className="min-w-0 rounded-xl border px-3 py-2.5" style={{ background: inputBg, borderColor: border, color: ink }} />
@@ -144,6 +147,7 @@ export default function HelpScreen({ navigate,onSendSupport }: Props) {
             {status === 'invalid' && <p role="alert" className="m-0 text-sm">{tr('Enter a subject and message.')}</p>}
             {status === 'failed' && <p role="alert" className="m-0 text-sm">{tr('Unable to send your support request. Please try again.')}</p>}
           </form>
+          {history}
         </>}
 
       </div>

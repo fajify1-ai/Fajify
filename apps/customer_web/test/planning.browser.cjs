@@ -114,7 +114,11 @@ assert.match(process.env.FAJI_PLANNING_EMAIL,/^[^@]+@example\.test$/);
   await wide();
   if(outputs)await page.screenshot({path:join(outputs,'plan-for-me-dark-320.png')});
   await result.getByRole('button',{name:'View experience',exact:true}).click();
-  await page.waitForURL(u=>u.hash.startsWith('#offering/'));
+  await page.waitForURL(u=>u.hash.startsWith('#planBooking/'));
+  const selected=page.url().split('#planBooking/')[1].split('~');
+  assert.equal(selected[3],record.id);assert.equal(selected[6],'2');
+  assert.equal(Number(selected[9]),slot);
+  await page.getByText(/My plans · 2 guests/).waitFor();
   assert.deepEqual(failures,[]);
   console.log('PASS Plan for me sends vibe and group size, finds real availability with a non-Lagos browser, and opens a priced experience. Both planning flows fit 320, 390, 768, 1024, 1440 and 1920px.');
  }finally{await browser?.close();await sql.end();}

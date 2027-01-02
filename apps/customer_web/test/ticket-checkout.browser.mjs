@@ -16,7 +16,7 @@ const startsAt=new Date(Date.now()+86400000).toISOString(),endsAt=new Date(Date.
 const event={id:eventId,category:'event',name:'Synthetic rooftop event',branchName:'Synthetic venue',businessName:'Synthetic ticketing',branchId:'fixture-branch',priceMinor:'250000',currency:'NGN',media:[],event:{startsAt,endsAt,maxGuests:20},customerReservationEnabled:false};
 const ticketClass={id:classId,name:'VIP',priceMinor:'500000',capacity:5,issued:0,held:0,remaining:5,active:true};
 const regular={id:'e13e4c80-1244-4160-a878-f868d4fb01d2',name:'Regular',priceMinor:'250000',capacity:15,issued:0,held:0,remaining:15,active:true};
-let hold,paid=false,legacy=false;let holdCalls=0;
+let hold,paid=false,verified=false,legacy=false;let holdCalls=0;
 try{
  const context=await browser.newContext({viewport:{width:390,height:845},ignoreHTTPSErrors:true});
  await context.addCookies([{name:'better-auth.session_token',value:'fajify-local-fixture',url:origin}]);
@@ -44,7 +44,7 @@ try{
    return json(hold);
   }
   if(path==='customer/payments/'+paymentId+'/checkout'){paid=true;return json({paymentIntentId:paymentId,status:'succeeded'});}
-  if(path==='customer/payments/'+paymentId)return json({status:paid?'succeeded':'pending'});
+  if(path==='customer/payments/'+paymentId)return json({paymentIntentId:paymentId,status:paid?'succeeded':'pending',verifiedAt:paid&&verified?new Date().toISOString():null,amountMinor:'900000',currency:'NGN',createdAt:new Date().toISOString(),events:[]});
   if(path==='customer/payments/'+paymentId+'/receipt')return json({data:{id:paymentId,verified_at:new Date().toISOString(),amount_minor:'900000',currency:'NGN',filename:'fixture.txt',content:'FAJIFY PAYMENT RECEIPT',payment_mode:'simulated',ticketClassName:'VIP',promoCode:'VIP10',subtotalMinor:'1000000',discountMinor:'100000'}});
   return list();
  });
@@ -68,7 +68,12 @@ try{
  for(const width of [320,390,768,1363]){
   await page.setViewportSize({width,height:845});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow at '+width);
  }
- await btn(/Hold a place/,false).click();await btn(/Pay now/,false).click();await page.getByRole('link',{name:'View payment receipt',exact:true}).click();
+ await btn(/Hold a place/,false).click();await btn(/Pay now/,false).click();
+ await btn(/Payment pending/,false).waitFor();
+ assert.equal(await page.getByRole('link',{name:'View payment receipt',exact:true}).count(),0);
+ assert.equal(await btn(/Payment pending/,false).isDisabled(),true);
+ verified=true;await btn('Refresh payment status').click();
+ await page.getByRole('link',{name:'View payment receipt',exact:true}).click();
  await page.getByRole('heading',{name:'Payment receipt',exact:true}).waitFor();
  await page.getByText('VIP10',{exact:true}).waitFor();await page.getByText('VIP',{exact:true}).waitFor();
  assert.ok(paid);assert.equal(holdCalls,1);

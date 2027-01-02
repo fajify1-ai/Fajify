@@ -7,6 +7,7 @@ import type { NavigateFn } from '../App'
 import BottomNav from '../components/BottomNav'
 import { useDarkMode } from '../store/darkMode'
 import { QRCodeSVG } from 'qrcode.react'
+import { admissionQr, currentHistoryRecord } from '../../connected/historyCredential'
 import { useBookings } from '../store/bookings'
 
 export type HistoryCard={id:string;name:string;venue:string;date:string;image?:string;price:string;status:string;type:string;group:TabT;reference:string;qrToken?:string;actions?:ReactNode};
@@ -178,8 +179,18 @@ export default function MyTicketsScreen({ navigate, liveItems, liveLoading, live
 
   // ── Full-screen ticket view ───────────────────────────────────────────────
   if (viewTicket) {
-    const t = liveItems?.find(item=>item.id===viewTicket.id)??viewTicket
-    const qrVal = 'reference' in t ? t.qrToken : `FAJI:${t.id}:${t.date}`
+    const t = liveItems!==undefined
+      ? currentHistoryRecord(liveItems, viewTicket, !liveLoading&&!liveError)
+      : viewTicket
+    if(!t)return (
+      <div data-original-screen={true} className="min-h-screen w-full md:pl-24" style={{background:bg,color:ink}}>
+        <div className="mx-auto max-w-5xl px-5 pt-12 md:px-10">
+          {status??<p role="status">{tr("This booking or ticket is no longer available.")}</p>}
+          <button onClick={()=>setViewTicket(null)} className="mt-4 w-full rounded-2xl border px-5 py-4 font-bold">{tr("Close")}</button>
+        </div>
+      </div>
+    )
+    const qrVal = liveItems!==undefined && 'reference' in t ? admissionQr(t) : undefined
     return (
       <div data-original-screen={liveItems!==undefined?true:undefined} className="min-h-screen w-full md:pl-24" style={{ background: bg, fontFamily: 'var(--font-ui)' }}>
         {/* Header */}
@@ -236,10 +247,10 @@ export default function MyTicketsScreen({ navigate, liveItems, liveLoading, live
             {/* QR */}
             {!(liveItems&&t.type==="food")&&<div className="flex flex-col items-center py-6">
               <div className="rounded-2xl p-4" style={{ background: '#fff', boxShadow: `0 0 0 3px ${RED}20` }}>
-                <>{qrVal ? <QRCodeSVG value={qrVal} size={192} marginSize={4} fgColor="#1A1A1A"/> : <p>{tr("No server-issued QR is available for this record.")}</p>}</>
+                <>{qrVal ? <QRCodeSVG value={qrVal} title={tr("Server-issued ticket QR code")} size={192} marginSize={4} fgColor="#1A1A1A"/> : <p>{tr("No server-issued QR is available for this record.")}</p>}</>
               </div>
               <p className="text-[11px] font-mono mt-3 break-all px-4 text-center" style={{ color: muted }}>{qrVal&&tr("Ticket ID")+" · "}{'reference' in t ? t.reference : `FJ-${t.id.toUpperCase()}-2025`}</p>
-              <p className="text-[11px] mt-1" style={{ color: muted }}>{tr(qrVal ? "Show this QR at the entrance" : "A hold or order is not an admission ticket.")}</p>
+              <p className="text-[11px] mt-1" style={{ color: muted }}>{tr(qrVal ? "Show this QR at the entrance" : t.type==='reservation' ? "Use the reservation reference for staff check-in." : liveItems===undefined ? "Demo ticket · Not valid for entry" : "A hold or order is not an admission ticket.")}</p>
             </div>}
           </div>
 
