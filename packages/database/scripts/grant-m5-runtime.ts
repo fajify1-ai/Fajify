@@ -51,6 +51,8 @@ export async function grantM5RuntimeGrants(pool:Pool,runtimeUrl:string){
  await pool.query('GRANT SELECT,INSERT ON waitlist_signups TO '+quoted);
  await pool.query('GRANT SELECT,INSERT ON business_waitlist_signups TO '+quoted);
  await pool.query('GRANT SELECT,INSERT,UPDATE,DELETE ON waitlist_rate_buckets TO '+quoted);
+ if((await pool.query("SELECT to_regclass('commerce_maintenance') IS NOT NULL AS present")).rows[0].present)
+  await pool.query('GRANT SELECT,UPDATE (next_at,lease_id,lease_until) ON commerce_maintenance TO '+quoted);
  const state=['payment_intents','payment_terms','checkout_sessions','ticket_inventory','paid_holds','issued_tickets','finance_refunds','merchant_recipients','settlement_batches','finance_disputes','finance_jobs','finance_reconciliation_cases','payment_order_current','package_component_holds'];
  await pool.query('GRANT SELECT,INSERT,UPDATE ON '+state.join(',')+' TO '+quoted);
  const immutable=['payment_receipts','payment_lifecycle_events','ledger_entries','ledger_accounts','payment_order_links','payment_order_attempts','finance_policies','finance_postings','finance_account_owners','payment_fees','finance_environment','settlement_items','settlement_fees','settlement_fee_returns','finance_consumed_events','finance_operation_events','customer_plan_hold_links','customer_plan_evaluations','ride_payment_links'];

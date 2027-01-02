@@ -147,6 +147,9 @@ test('M5 complete financial lifecycle on marked PostgreSQL 16 with restricted ru
    const refunds=await admin.query('SELECT amount_minor::text,state FROM finance_refunds WHERE intent_id=$1',[hold.paymentIntentId]);
    assert.deepEqual(refunds.rows,[{amount_minor:'10001',state:'processed'}]);
    const terms=(await admin.query('SELECT cancellation_kind,penalty_platform::text,penalty_business::text FROM payment_terms WHERE intent_id=$1',[hold.paymentIntentId])).rows[0];
+   const page=await merchant.reservations(owner,f.business,f.branch,{limit:1,status:'cancelled'});
+   assert.deepEqual(page,await merchant.reservations(owner,f.business,f.branch));
+   assert.equal(page[0].payment_breakdown.refunded_minor,'10001');
    assert.deepEqual(terms,{cancellation_kind:'business',penalty_platform:'0',penalty_business:'0'});
   });
   await t.test('merchant cancellation reason is preserved on an order retry',async()=>{
@@ -196,6 +199,20 @@ test('M5 complete financial lifecycle on marked PostgreSQL 16 with restricted ru
   await t.test('failed order retry keeps stable attempts and terminal failure cannot become a second purchase',async()=>{
    const f=await fixture(),o=await order(f);const foreign=await order(f),extra=await order(f);await assert.rejects(admin.query('INSERT INTO payment_order_attempts(intent_id,order_id,previous_intent_id) VALUES($1,$2,$3)',[extra.id,o.order,foreign.id]),/terminal and belong/);await checkout(o.id);await payments.simulate('fixture-admin',o.id,'failed');
    const key=randomUUID(),retry=await commerce.retryOrder(identity(a),o.order,o.id,key);assert.equal((await commerce.retryOrder(identity(a),o.order,o.id,key)).paymentIntentId,retry.paymentIntentId);await checkout(retry.paymentIntentId);await capture(retry.paymentIntentId);await assert.rejects(()=>capture(o.id),{status:409});
+   const history=await merchant.orders(owner,f.business,f.branch);
+   const first=await merchant.orders(owner,f.business,f.branch,{limit:1});
+   assert.deepEqual(first,history.slice(0,2));
+   const next=await merchant.orders(owner,f.business,f.branch,{limit:2,before:first[0].id});
+   assert.deepEqual(next,history.slice(1));
+   const paid=next.find(row=>row.id===o.order);
+   assert.equal(paid.payment_breakdown.id,retry.paymentIntentId);
+   assert.equal(paid.payment_breakdown.amount_minor,'10001');
+   const other=await fixture();
+   assert.deepEqual(await merchant.orders(owner,other.business,other.branch,{limit:1,before:o.order}),[]);
+   await admin.query("INSERT INTO resource_memberships(identity_subject,resource_type,resource_id,role,active) VALUES ($1,'business',$2,'staff',true),($1,'branch',$3,'staff',true)",[b,f.business,f.branch]);
+   const staff=await merchant.orders(b,f.business,f.branch,{limit:3});
+   assert.equal(staff.find(row=>row.id===o.order).payment_breakdown,null);
+   await assert.rejects(merchant.orders(b,other.business,other.branch,{limit:3}),{status:403});
    assert.equal((await admin.query('SELECT resolution FROM payment_terms WHERE intent_id=$1',[o.id])).rows[0].resolution,'cancelled');assert.equal((await admin.query('SELECT resolution FROM payment_terms WHERE intent_id=$1',[retry.paymentIntentId])).rows[0].resolution,'confirmed');
   });
   await t.test('owner simulation pays eligible orders once without contacting the transfer provider',async()=>{
