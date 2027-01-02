@@ -143,7 +143,7 @@ try{
  emptyCatalogue=true;
  for(const theme of ['dark','light']){
   const emptyPage=await browser.newPage({viewport:{width:390,height:900},ignoreHTTPSErrors:true,reducedMotion:'reduce'});
-  await emptyPage.addInitScript(t=>localStorage.setItem('fajify:merchant-theme',t),theme);
+  await emptyPage.addInitScript(({subject,theme})=>localStorage.setItem('fajify:business:'+subject+':theme',theme),{subject,theme});
   await emptyPage.context().addCookies([{name:'better-auth.session_token',value:'fixture',url:origin}]);
   await emptyPage.goto(origin+'/dashboard');
   await emptyPage.locator('.v2-event-home .overview-health').click();
