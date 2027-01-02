@@ -92,7 +92,7 @@ function ConnectedPlanWizard({navigate,onBook}:{navigate:(screen:Screen)=>void;o
  }
  return <PlanForMeScreen navigate={navigate} recommend={recommend} onBook={onBook}/>;
 }
-export default function CustomerApp({initial='landing'}:{initial?:string}) {
+export default function CustomerApp({initial='landing',rideEnabled=false}:{initial?:string;rideEnabled?:boolean}) {
  const {tr}=useCustomerLanguage();
  const [view,setView]=useState<View>(()=>{const parts=window.location.hash.slice(1).split('/');return {name:parts[0]||initial,id:parts[1]};});
  useEffect(()=>{const restore=()=>{const [name,id]=window.location.hash.slice(1).split('/');setView({name:name||initial,id});};window.addEventListener('hashchange',restore);restore();return()=>window.removeEventListener('hashchange',restore);},[initial]);
@@ -120,7 +120,7 @@ export default function CustomerApp({initial='landing'}:{initial?:string}) {
   setActivePlanBudget(budget);
  };
  const navigate=(screen:Screen)=>{
-  if(screen.name==='transportation'){go('comingSoon');return;}
+  if(screen.name==='transportation'){if(rideEnabled)window.location.assign('/ride');else go('comingSoon');return;}
   if(screen.name==='orderTracking'){go('myTickets');return;}
   if(screen.name==='deliveryRestaurant'){go('restaurant',screen.id);return;}
   if(screen.name==='deliveryCart'){go('cart');return;}
@@ -128,7 +128,7 @@ export default function CustomerApp({initial='landing'}:{initial?:string}) {
  };
  const liveVenues=(venues.data?.items??[]).map(venue=>({id:venue.id,name:venue.name,address:venue.address,latitude:venue.latitude,longitude:venue.longitude,distanceKm:venue.distanceKm,cat:'Experience',location:venue.city||venue.address||tr('Location not published'),tag:venue.businessName,rating:Number(venue.rating),reviewCount:venue.reviewCount,summary:venue.summary,price:tr('View prices'),open:false,...discoveryVenueCover(venue)}));
  return <div className="connected customer-shell">
- {view.name==='landing'?<LandingScreen live venues={liveVenues} onExplore={()=>go('home')} onSearch={value=>{setQuery(value);go('home');}} onGetStarted={()=>location.assign('/register')} onSignIn={()=>location.assign('/login')} onBusiness={()=>location.assign('https://business.fajify.com/')} onRide={()=>go('comingSoon')} onVenue={id=>go('restaurant',id)} onPlan={()=>go('planForMe')}/>:null}
+ {view.name==='landing'?<LandingScreen live venues={liveVenues} onExplore={()=>go('home')} onSearch={value=>{setQuery(value);go('home');}} onGetStarted={()=>location.assign('/register')} onSignIn={()=>location.assign('/login')} onBusiness={()=>location.assign('https://business.fajify.com/')} onRide={()=>rideEnabled?window.location.assign('/ride'):go('comingSoon')} onVenue={id=>go('restaurant',id)} onPlan={()=>go('planForMe')}/>:null}
  {view.name==='home'?<><HomeScreen live initialSearch={query} initialCategory={category} venues={liveVenues} profileName={profile.data?.displayName} profileError={profile.error} loading={venues.loading} error={venues.error} onRetry={venues.reload} searchFilters={searchFilters} onFilters={setSearchFilters} categoryOptions={[{id:'All',name:'All'},...(categories.data?.items??[])]} onQuery={(value,category)=>{setQuery(value);setCategory(category);}} navigate={navigate} pagination={<More resource={venues}/>}/></>:null}
  {view.name==='planForMe'?<ConnectedPlanWizard navigate={navigate} onBook={(_,token)=>go('planBooking',token??'invalid')}/>:null}
  {view.name==='browsePlans'?<BrowsePlansScreen

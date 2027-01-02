@@ -17,4 +17,4 @@ class CustomerAppBoundary extends Component<{children:ReactNode},{failed:boolean
 }
 
 const App=dynamic(()=>import('./CustomerApp'),{ssr:false,loading:()=><LoadingFallback/>});
-export default function Client({initial='landing'}:{initial?:string}){return <CustomerAppBoundary><App initial={initial}/></CustomerAppBoundary>;}
+export default function Client({initial='landing',rideEnabled=false}:{initial?:string;rideEnabled?:boolean}){return <CustomerAppBoundary><App initial={initial} rideEnabled={rideEnabled}/></CustomerAppBoundary>;}
