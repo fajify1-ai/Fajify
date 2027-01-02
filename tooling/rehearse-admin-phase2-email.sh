@@ -41,6 +41,8 @@ SQL
  pnpm --filter @faji/database migrate
  pnpm --filter @faji/database migrate
  pnpm --filter @faji/database exec tsx scripts/grant-m7-runtime.ts
+ # Match the existing 0146 provider migration grant on the disposable role.
+ psql_admin -d "$FAJI_DISPOSABLE_DATABASE" -c "GRANT SELECT,INSERT,UPDATE ON platform_sms_settings TO phase2_runtime"
  psql_admin -d "$FAJI_DISPOSABLE_DATABASE" -Atc 'SELECT count(*) FROM _faji_migrations' | grep -Fx "$expected_migrations"
  case "$suite" in
  managed) pnpm --filter @faji/api exec tsx --test test/admin-email-settings-acceptance.ts ;;

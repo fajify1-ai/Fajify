@@ -336,6 +336,24 @@ try{
     await page.getByText('Map pin added',{exact:true}).waitFor();
     assert.equal(await venueAddress.inputValue(),'12 Confirmed Street, Ikeja, Lagos');
     await venueAddress.fill('Synthetic Event Venue');
+    // Inspect the actual expanded venue form in both V2 themes and across screen sizes.
+    const originalTheme=await page.locator('.merchant-shell').getAttribute('data-theme');
+    const originalViewport=page.viewportSize();
+    for(const width of [320,390,768,1440])for(const theme of ['light','dark']){
+     await page.setViewportSize({width,height:900});
+     await page.locator('.merchant-shell').evaluate((el,t)=>el.dataset.theme=t,theme);
+     const result=await page.locator('.v2-event-venue').evaluate(el=>{
+      const rect=el.getBoundingClientRect(),input=el.querySelector('input'),map=el.querySelector('.v2-event-venue-map'),pin=el.querySelector('.v2-venue-pin');
+      const inside=node=>{const r=node.getBoundingClientRect();return r.left>=rect.left-2&&r.right<=rect.right+2};
+      const style=getComputedStyle(el),field=getComputedStyle(input);
+      return {overflow:document.documentElement.scrollWidth>innerWidth,inside:[input,map,pin].every(inside),inputHeight:input.getBoundingClientRect().height,color:style.backgroundColor,field:field.backgroundColor};
+     });
+     assert.equal(result.overflow,false,theme+' '+width);assert.equal(result.inside,true,theme+' '+width);assert.ok(result.inputHeight>=44);assert.notEqual(result.color,result.field);
+     if(process.env.REGISTRATION_CAPTURE_DIR)await page.screenshot({path:process.env.REGISTRATION_CAPTURE_DIR+'/event-venue-'+theme+'-'+width+'.png',fullPage:true});
+    }
+    await page.locator('.merchant-shell').evaluate((el,t)=>el.dataset.theme=t,originalTheme);
+    await page.setViewportSize(originalViewport);
+    console.log('PASS event venue UI: 8 responsive theme/viewport combinations, manual address and confirmed map pin.');
     const eventWrite=page.waitForResponse(r=>r.url().includes('/events/')&&r.request().method()==='PATCH');
     await page.getByRole('button',{name:'Save and continue',exact:true}).click();
     const venueResponse=await eventWrite;assert.equal(venueResponse.status(),200);const venuePayload=venueResponse.request().postDataJSON();
