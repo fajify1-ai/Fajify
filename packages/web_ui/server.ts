@@ -34,7 +34,8 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
   if(request.method!=='GET'&&!upstreamOrigin)return Response.json({message:'Invalid request origin.'},{status:403,headers:responseHeaders});
   const body=request.method==='GET'?undefined:await request.text();
   const ninUpload=path==='business/onboarding/account/kyc/nin'&&request.method==='POST';
-  const bodyLimit=ninUpload?14_100_000:/^business\/onboarding\/[^/]+\/verification-documents$/.test(path)||path==='business/onboarding/account/kyc/documents'?7_200_000:65_536;
+  const eventMenu=request.method==='POST'&&/^businesses\/[0-9a-f-]{36}\/branches\/[0-9a-f-]{36}\/menu$/i.test(path);
+  const bodyLimit=eventMenu?980_000:ninUpload?14_100_000:/^business\/onboarding\/[^/]+\/verification-documents$/.test(path)||path==='business/onboarding/account/kyc/documents'?7_200_000:65_536;
   if(body&&new TextEncoder().encode(body).length>bodyLimit)return ninUpload?Response.json({message:'Choose a NIN slip and selfie no larger than 5 MB each.'},{status:413,headers:responseHeaders}):new Response(null,{status:413,headers:responseHeaders});
   const target=new URL('/api/v1/'+path+request.nextUrl.search,api);
   const headers:Record<string,string>={'content-type':'application/json',origin:request.method==='GET'?origin:upstreamOrigin!};

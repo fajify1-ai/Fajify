@@ -82,6 +82,8 @@ for(const [path,operations] of Object.entries(paths)){
  if(path==='/api/v1/business/onboarding/account/notifications/device')continue;
  // Internal standalone Ticket payment ownership check; never proxy this directly to the browser.
  if(path==='/api/v1/customer/payments/{id}/ticket-scope')continue;
+ // Ticket artwork is served only through its standalone bounded binary proxy.
+ if(path==='/api/v1/discovery/events/{id}/artwork')continue;
  const rider=['/api/v1/customer/rides','/api/v1/customer/rides/quotes','/api/v1/customer/rides/{id}/cancellation','/api/v1/customer/rides/{id}/payment-intent'].includes(path);
  if(/ride|dispatch|delivery/.test(path)&&!rider)continue;
  for(const method of Object.keys(operations)){

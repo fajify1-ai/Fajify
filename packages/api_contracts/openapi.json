@@ -16623,6 +16623,38 @@
           "customer-payments"
         ]
       }
+    },
+    "/api/v1/discovery/events/{id}/artwork": {
+      "get": {
+        "operationId": "MarketplaceController_eventArtwork_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "customer-discovery"
+        ]
+      }
     }
   },
   "info": {
@@ -23165,6 +23197,12 @@
             "type": "string"
           },
           "photo": {
+            "type": "string"
+          },
+          "eventArtwork": {
+            "type": "string"
+          },
+          "eventArtworkSourceId": {
             "type": "string"
           },
           "priceMinor": {

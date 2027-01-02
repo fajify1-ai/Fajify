@@ -7,6 +7,7 @@ import {IdentityGuard} from '../auth/identity.guard';
 import {AccountGuard} from '../auth/account.guard';
 import {ResourceGuard,RequireResource} from '../auth/resource.guard';
 import {RequireAccountType} from '../auth/account-type.policy';
+import {eventArtworkMaxChars} from './event-artwork';
 import {BusinessService} from './business.service';
 import type {VerifiedIdentity} from '../auth/identity.types';
 class LocatedBranch extends BranchLocationInput {
@@ -43,6 +44,8 @@ class MenuSubmission {
  @ApiProperty({type:String}) @IsString() @Length(1,50) category!:string;
  @ApiProperty({type:String}) @IsString() @Length(0,4000) description!:string;
  @ApiProperty({type:String}) @IsString() @Length(0,56000) @Matches(/^(?:data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+={0,2})?$/) photo!:string;
+ @ApiPropertyOptional({type:String}) @IsOptional() @IsString() @Length(0,eventArtworkMaxChars) eventArtwork?:string;
+ @ApiPropertyOptional({type:String}) @IsOptional() @IsUUID() eventArtworkSourceId?:string;
  @ApiProperty({type:Number}) @IsInt() @Min(0) @Max(9007199254740991) priceMinor!:number;
  @ApiProperty({type:Boolean}) @IsBoolean() published!:boolean;
 }
