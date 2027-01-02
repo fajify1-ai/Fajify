@@ -12,7 +12,8 @@ import type {NavigateFn} from '../webapp/App';
 import {useResource,usePages,platform,money} from '@faji/web-ui/client';
 import type {Schema} from '@faji/web-ui/types';
 import type {TicketMetadata} from './ticketCheckout';
-export default function History({navigate,payment,review}:{navigate:NavigateFn;payment:(hold:Schema<'M5HoldResponse'>,refresh:()=>void)=>ReactNode;review:(resource:string)=>ReactNode}){
+import {activityContext,activityToken} from './activityContext';
+export default function History({navigate,payment,review,openSupport}:{navigate:NavigateFn;payment:(hold:Schema<'M5HoldResponse'>,refresh:()=>void)=>ReactNode;review:(resource:string)=>ReactNode;openSupport?:(token:string)=>void}){
   const { locale, tr } = useCustomerLanguage();
  const reservations=usePages<Schema<'ReservationPage'>>('customer/reservations'),orders=usePages<Schema<'OrderPage'>>('customer/orders'),holds=usePages<Schema<'M5HoldPage'>>('customer/paid-holds'),tickets=usePages<Schema<'M5TicketPage'>>('customer/tickets');
  const [now,setNow]=useState(Date.now);
@@ -27,12 +28,13 @@ export default function History({navigate,payment,review}:{navigate:NavigateFn;p
   window.addEventListener('focus',onFocus);
   return ()=>{clearInterval(timer);window.removeEventListener('focus',onFocus);};
  },[tickets.reload]);
+ const support=(kind:string,id:string)=>{const context=activityContext(kind,id);return openSupport&&context?<button className="faji-outline" onClick={()=>openSupport(activityToken(context))}>{tr('Contact support')}</button>:null;};
  const items:HistoryCard[]=[
-  ...(reservations.data?.items??[]).filter(row=>!holds.data?.items.some(hold=>hold.reservationId===row.id)).map(row=>({id:row.id,name:tr("Reservation")+" · "+quantityLabel(tr,row.guests,"guest"),venue:tr("Branch {id}",{id:row.branchId}),date:tr("Created {date}",{date:new Date(row.createdAt).toLocaleString(locale,{timeZone:"Africa/Lagos"})}),price:tr("See reservation record"),status:row.status,type:'reservation',group:row.status==='missed_order'?'Missed' as const:row.status==='completed'?'Completed' as const:row.status==='cancelled'?'Cancelled' as const:'Upcoming' as const,reference:row.id,actions:<>{row.status==='confirmed'&&<small>{tr("Check in from 30 minutes before your visit until the booking ends.")}</small>}{row.status==='confirmed'&&<Action label="Cancel reservation" run={()=>platform(`customer/reservations/${row.id}/cancellation`,{})} onSuccess={reservations.reload}/ >}{row.status==='completed'&&review(`reservations/${row.id}`)}</>})),
+  ...(reservations.data?.items??[]).filter(row=>!holds.data?.items.some(hold=>hold.reservationId===row.id)).map(row=>({id:row.id,name:tr("Reservation")+" · "+quantityLabel(tr,row.guests,"guest"),venue:tr("Branch {id}",{id:row.branchId}),date:tr("Created {date}",{date:new Date(row.createdAt).toLocaleString(locale,{timeZone:"Africa/Lagos"})}),price:tr("See reservation record"),status:row.status,type:'reservation',group:row.status==='missed_order'?'Missed' as const:row.status==='completed'?'Completed' as const:row.status==='cancelled'?'Cancelled' as const:'Upcoming' as const,reference:row.id,actions:<>{row.status==='confirmed'&&<small>{tr("Check in from 30 minutes before your visit until the booking ends.")}</small>}{row.status==='confirmed'&&<Action label="Cancel reservation" run={()=>platform(`customer/reservations/${row.id}/cancellation`,{})} onSuccess={reservations.reload}/ >}{row.status==='completed'&&review(`reservations/${row.id}`)}{support('reservation',row.id)}</>})),
   ...(orders.data?.items??[]).map((row):HistoryCard=>{
    const latest={...row,status:terminalOrders[row.id]??row.status};
    const date=new Date(row.createdAt).toLocaleString(locale,{dateStyle:'medium',timeStyle:'short',timeZone:'Africa/Lagos'})+' (Lagos)';
-   return {id:row.id,name:tr("Order"),venue:'',date,price:money(row.totalMinor,row.currency),status:latest.status,type:'food',group:'Orders',reference:row.id,actions:<>{latest.status==='fulfilled'&&review(`orders/${row.id}`)}<OrderCancellation order={latest} refresh={orders.reload}/><OrderPickup total={money(row.totalMinor,row.currency)} key={row.id} id={row.id} status={latest.status} onStatus={syncOrder}/></>};
+   return {id:row.id,name:tr("Order"),venue:'',date,price:money(row.totalMinor,row.currency),status:latest.status,type:'food',group:'Orders',reference:row.id,actions:<>{latest.status==='fulfilled'&&review(`orders/${row.id}`)}<OrderCancellation order={latest} refresh={orders.reload}/><OrderPickup total={money(row.totalMinor,row.currency)} key={row.id} id={row.id} status={latest.status} onStatus={syncOrder}/>{support('order',row.id)}</>};
   }),
   ...(holds.data?.items??[]).map((row:Schema<'M5HoldResponse'>&TicketMetadata):HistoryCard=>{
    const status=row.reservationStatus??row.status;
@@ -65,6 +67,7 @@ export default function History({navigate,payment,review}:{navigate:NavigateFn;p
       }
      }}/>}
      {status==='completed'&&row.reservationId&&review('reservations/'+row.reservationId)}
+     {row.reservationId&&support('reservation',row.reservationId)}
      <button className="faji-outline" onClick={refresh}>{tr("Refresh booking")}</button>
     </>,
    };

@@ -5,8 +5,8 @@ import BottomNav from '../components/BottomNav'
 import { IconGear, IconGlyph, type IconName } from '../components/Icons'
 import { useDarkMode } from '../store/darkMode'
 
-export type NotificationCard={id:string;title:string;body:string;time:string;read:boolean};
-type Props = { navigate: NavigateFn; liveItems?: NotificationCard[]; loading?:boolean; error?:string; onRetry?:()=>void; onRead?:(id:string)=>void; onReadAll?:()=>void; pagination?:ReactNode }
+export type NotificationCard={id:string;title:string;body:string;time:string;read:boolean;canOpen?:boolean};
+type Props = { navigate: NavigateFn; liveItems?: NotificationCard[]; loading?:boolean; error?:string; onRetry?:()=>void; onRead?:(id:string)=>void; onReadAll?:()=>void; onOpen?:(id:string)=>void; liveFilter?:'all'|'unread'|'read'; onFilterChange?:(filter:'all'|'unread'|'read')=>void; busy?:boolean; pagination?:ReactNode }
 
 const notifications = {
   Today: [
@@ -25,10 +25,11 @@ const notifications = {
   ],
 }
 
-export default function NotificationsScreen({ navigate, liveItems, loading=false, error, onRetry, onRead, onReadAll, pagination }: Props) {
+export default function NotificationsScreen({ navigate, liveItems, loading=false, error, onRetry, onRead, onReadAll, onOpen, liveFilter, onFilterChange, busy, pagination }: Props) {
   const { tr } = useCustomerLanguage();
   const { dark } = useDarkMode()
-  const [filter,setFilter]=useState<'all'|'unread'|'read'>('all')
+  const [localFilter,setFilter]=useState<'all'|'unread'|'read'>('all')
+  const filter=liveFilter??localFilter
 
   const bg      = dark ? '#0F0F0F' : '#F8F8F8'
   const surface = dark ? '#1C1C1C' : '#FFFFFF'
@@ -59,9 +60,9 @@ export default function NotificationsScreen({ navigate, liveItems, loading=false
       <div className="w-full px-5 pb-28 pt-6 md:px-10 lg:px-16">
         {liveMode && <div className="mx-auto mb-4 flex max-w-[920px] flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-1 rounded-[10px] border p-1" role="tablist" aria-label={tr("Notification filter")} style={{borderColor:border,background:surface}}>
-            {(['all','unread','read'] as const).map(value=><button key={value} type="button" role="tab" aria-selected={filter===value} onClick={()=>setFilter(value)} className="min-h-9 rounded-[7px] px-3 text-xs font-bold" style={{border:'none',background:filter===value?(dark?'#303030':'#ECECEC'):'transparent',color:filter===value?ink:muted}}>{tr(value==="all"?"All":value==="read"?"Read":"Unread")}</button>)}
+            {(['all','unread','read'] as const).map(value=><button key={value} type="button" role="tab" aria-selected={filter===value} onClick={()=>{if(onFilterChange)onFilterChange(value);else setFilter(value)}} className="min-h-9 rounded-[7px] px-3 text-xs font-bold" style={{border:'none',background:filter===value?(dark?'#303030':'#ECECEC'):'transparent',color:filter===value?ink:muted}}>{tr(value==="all"?"All":value==="read"?"Read":"Unread")}</button>)}
           </div>
-          {onReadAll&&items.some(item=>!item.read)&&<button type="button" onClick={onReadAll} className="min-h-9 px-2 text-xs font-bold" style={{border:'none',background:'transparent',color:ink}}>{tr("Mark all as read")}</button>}
+          {onReadAll&&items.some(item=>!item.read)&&<button type="button" disabled={busy} onClick={onReadAll} className="min-h-9 px-2 text-xs font-bold" style={{border:'none',background:'transparent',color:ink}}>{tr("Mark all as read")}</button>}
         </div>}
         {loading && <div className="mx-auto max-w-[920px] rounded-2xl border p-5 text-sm" role="status" aria-live="polite" style={{ background: surface, borderColor: border, color: muted }}>{tr("Loading your notifications…")}</div>}
         {!loading && error && <div className="mx-auto max-w-[920px] rounded-2xl border p-5" role="alert" style={{ background: surface, borderColor: border, color: ink }}>
@@ -91,7 +92,8 @@ export default function NotificationsScreen({ navigate, liveItems, loading=false
                       <span style={{ fontSize: 10, color: muted, whiteSpace: 'nowrap' }}>{n.time}</span>
                     </div>
                     <p style={{ margin: 0, fontSize: 12, color: muted, lineHeight: 1.5 }}>{n.body}</p>
-                    {'id' in n && typeof n.id==='string' && 'read' in n && !n.read && <button className="faji-outline mt-3" onClick={()=>onRead?.(String(n.id))}>{tr("Mark as read")}</button>}
+                    {'id' in n && typeof n.id==='string' && 'canOpen' in n && n.canOpen===true&&<button className="faji-outline mt-3" onClick={()=>onOpen?.(String(n.id))}>{tr('View details')}</button>}
+                    {'id' in n && typeof n.id==='string' && 'read' in n && !n.read && <button disabled={busy} className="faji-outline mt-3" onClick={()=>onRead?.(String(n.id))}>{tr("Mark as read")}</button>}
                   </div>
                 </div>
               ))}

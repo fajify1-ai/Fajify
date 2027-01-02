@@ -29,7 +29,8 @@ import {Events,Gathering,Invitations} from './Events';
 import {PlanFilters,PlanQuote,SavedPlanEditor,ReviewHistory} from './Planning';
 import ProfileScreen from '../webapp/screens/ProfileScreen';
 import SettingsScreen from '../webapp/screens/SettingsScreen';
-import HelpScreen from '../webapp/screens/HelpScreen';
+import {CustomerHelp,CustomerSupportCase} from './CustomerSupport';
+import CustomerActivityDetail from './CustomerActivityDetail';
 import OnboardingScreen from '../webapp/screens/OnboardingScreen';
 import {authClient} from '@faji/web-auth/client';
 import FajifyLogo from '../webapp/components/FajifyLogo';
@@ -164,7 +165,7 @@ export default function CustomerApp({initial='landing'}:{initial?:string}) {
  {view.name==='globalCart'?<Cart navigate={navigate}/>:null}
  {view.name==='cart'?<Cart navigate={navigate}/>:null}
  {view.name==='onboarding'?<OnboardingScreen navigate={navigate}/>:null}
- {view.name==='myTickets'?<History navigate={navigate} payment={(hold,refresh)=><Payment hold={hold} refresh={refresh}/>} review={resource=><Review resource={resource}/>}/>:null}
+ {view.name==='myTickets'?<History navigate={navigate} payment={(hold,refresh)=><Payment hold={hold} refresh={refresh}/>} review={resource=><Review resource={resource}/>} openSupport={token=>go('help',token)}/>:null}
  {view.name==='reviewHistory'?<main><h1>{tr('Review history')}</h1><ReviewHistory/></main>:null}
  {view.name==='savedPlans'?<SavedPlans open={token=>go('planBooking',token)}/>:null}
  {view.name==='planBooking'?<PlanBookingReview key={view.id} token={view.id??''} navigate={navigate} open={go}/>:null}
@@ -175,9 +176,11 @@ export default function CustomerApp({initial='landing'}:{initial?:string}) {
  {view.name==='profile'?<Profile navigate={navigate}/>:null}
  {view.name==='offers'?<Promotions navigate={navigate}/>:null}
  {view.name==='wishlist'?<Wishlist navigate={navigate} open={id=>go('offering',id)}/>:null}
- {view.name==='notifications'?<Notifications navigate={navigate}/>:null}
+ {view.name==='notifications'?<Notifications navigate={navigate} open={go}/>:null}
  {view.name==='settings'?<SettingsScreen navigate={navigate} onPersonalInformation={()=>go('profile')} onSecurity={()=>location.assign('/account-security')}/>:null}
- {view.name==='help'?<HelpScreen navigate={navigate} onSendSupport={async input=>{await platform('customer/support',input)}}/>:null}
+ {view.name==='help'?<CustomerHelp key={view.id??'support'} token={view.id} navigate={navigate} open={go}/>:null}
+ {view.name==='supportCase'?<CustomerSupportCase key={view.id} id={view.id??''} open={go}/>:null}
+ {view.name==='activityDetail'?<CustomerActivityDetail key={view.id} token={view.id??''} open={go}/>:null}
  {view.name==='comingSoon'?<ComingSoon onBack={()=>go('home')}/>:null}
  </div>;
 }
