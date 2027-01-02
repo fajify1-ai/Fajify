@@ -102,9 +102,9 @@ export function validEventLedger(value:unknown):value is EventLedgerReport {
  }
  return true;
 }
-export function LedgerEventEarnings({report,bank,score,detailed=false}:{report:EventLedgerReport;bank:ReactNode;score?:unknown;detailed?:boolean}){
+export function LedgerEventEarnings({report,bank,score,detailed=false,initialEventId=''}:{report:EventLedgerReport;bank:ReactNode;score?:unknown;detailed?:boolean;initialEventId?:string}){
  const {tr,locale}=useBusinessLanguage();
- const [selected,select]=useState('');
+ const [selected,select]=useState(initialEventId);
  const event=detailed?report.events.find(e=>e.id===selected):undefined,m=event??report.monthly,scope=event?[event]:report.events;
  const sum=(key:'paidMinor'|'pendingMinor'|'uncertainMinor'|'eligibleMinor'|'heldMinor'|'reviewMinor')=>scope.reduce((n,e)=>n+BigInt(e[key]),BigInt(0));
  const money=(v:string|bigint)=>formatPayoutMinor(BigInt(v)).replace(/\.00$/,'');

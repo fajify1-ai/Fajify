@@ -19,7 +19,7 @@ const report={month,asOf:iso(0),monthly:{grossMinor:'30000',netMinor:'2900',feeM
  {id:otherEvent,name:catalogue[1].name,grossMinor:'30000',netMinor:'3000',feeMinor:'300',unallocatedMinor:'0',allGrossMinor:'30000',allNetMinor:'3000',paidMinor:'0',pendingMinor:'0',uncertainMinor:'0',eligibleMinor:'500',heldMinor:'2500',reviewMinor:'0',nextEligibleAt:null,estimatedEligibleAt:iso(30)}
 ],payouts:[{id:'batch-paid:'+event,eventId:event,title:catalogue[0].name,amountMinor:'1000',status:'succeeded',date:iso(-2),environment:'test'},{id:'batch-pending:'+event,eventId:event,title:catalogue[0].name,amountMinor:'200',status:'pending',date:iso(-1),environment:'test'}]};
 const requests=[];
-let missingOwned=false;
+let missingOwned=false,archivedOnly=false;
 const api=createServer((req,res)=>{
  const path=new URL(req.url,'http://127.0.0.1').pathname,clean=path.replace(/^\/api\/v1\//,'');
  requests.push([req.method,clean]);
@@ -33,7 +33,7 @@ const api=createServer((req,res)=>{
  else if(clean.endsWith('/workspace'))body={id:merchantId,display_name:name,status,registration_kind:kind};
  else if(clean.endsWith('/payout-account'))body={data:{bankName:'Synthetic bank',accountName:'Synthetic owner',accountLast4:'6789',verification:'manual'}};
  else if(clean.endsWith('/branches'))body=merchantId===biz?[{id:branch,business_id:biz,name:'Victoria Island',active:true,address:'Lagos'}]:[];
- else if(clean.endsWith('/catalogue'))body=merchantId===biz?catalogue:[];
+ else if(clean.endsWith('/catalogue'))body=merchantId===biz?(archivedOnly?catalogue.map(event=>({...event,active:false})):catalogue):[];
  else if(clean.endsWith('/services'))body={listings:{}};
  else if(clean.endsWith('/overview'))body={branches:merchantId===biz?1:0,orders:0,reservations:0,catalogue_items:merchantId===biz?2:0,fulfilled_order_total_minor:'0',customer_rating:4.7,review_count:3,health_score:72};
  else if(clean.endsWith('/finance')){
@@ -114,6 +114,30 @@ try{
   assert.deepEqual(errors,[]);
   await page.context().close();
  }
+ // Existing event-specific reporting stays read-only for authorized managers and pending owners.
+ for(const [role,status,archived] of [['manager','approved',false],['owner','pending',false],['manager','approved',true]]){
+  merchants[biz][1]=role;merchants[biz][2]=status;archivedOnly=archived;
+  identity.memberships=Object.entries(merchants).map(([resourceId,[,role,status]])=>({resourceType:'business',resourceId,role,status}));
+  const start=requests.length,{page,nav}=await open('dark');
+  assert.equal(await page.getByLabel('Event',{exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'Withdraw',exact:true}).count(),0);
+  if(role==='manager')assert.equal(await page.getByRole('region',{name:'Bank details',exact:true}).getByRole('button').count(),0);
+  await nav.getByRole('button',{name:'Events',exact:true}).click();
+  if(!archived)await page.getByRole('button',{name:'Open Signed adjustment concert',exact:true}).click();
+  await page.getByRole('button',{name:'Sales stats',exact:false}).click();
+  const picker=page.getByLabel('Event',{exact:true});
+  await picker.waitFor();
+  if(archived)await picker.selectOption(event);else assert.equal(await picker.inputValue(),event);
+  await page.getByRole('region',{name:'Ticket sales this month',exact:true}).locator('.payout-figure').filter({hasText:/^-₦1$/}).waitFor();
+  assert.equal(await page.getByRole('region',{name:'Bank details',exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'Withdraw',exact:true}).count(),0);
+  if(role==='manager')assert.ok(!requests.slice(start).some(([,path])=>path.endsWith('/payout-account')||path.endsWith('/live-settlement')),'Manager does not request owner-only bank data');
+  await picker.selectOption(otherEvent);
+  await page.getByRole('region',{name:'Ticket sales this month',exact:true}).locator('.payout-figure').filter({hasText:/^₦30$/}).waitFor();
+  await page.context().close();
+ }
+ merchants[biz][1]='owner';merchants[biz][2]='approved';archivedOnly=false;
+ identity.memberships=Object.entries(merchants).map(([resourceId,[,role,status]])=>({resourceType:'business',resourceId,role,status}));
  missingOwned=true;
  const {page,nav}=await open('light');
  await nav.getByRole('button',{name:'Account',exact:true}).click();

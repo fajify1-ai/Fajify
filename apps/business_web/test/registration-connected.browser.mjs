@@ -212,7 +212,15 @@ try{
   if(!deferLocation){
    await nav.getByRole('button',{name:'Earnings',exact:true}).click();await page.locator('.payout-page').first().waitFor();
    const withdraw=page.getByRole('button',{name:'Withdraw',exact:true});
-   await withdraw.waitFor();assert.equal(await withdraw.isDisabled(),true);await page.getByText('Ready to withdraw',{exact:true}).waitFor();
+   if(ticketing){
+    await page.getByRole('region',{name:'Next payout',exact:true}).waitFor();
+    assert.equal(await withdraw.count(),0,'Ticket Earnings has no withdrawal control');
+    await page.getByRole('region',{name:'Bank details',exact:true}).getByRole('button').click();
+    await page.locator('.merchant-shell[data-business-tab="Payout account"]').waitFor();
+    assert.equal(await withdraw.count(),0,'Pending ticketing owner cannot withdraw from payout account');
+    await page.getByRole('button',{name:'Back',exact:true}).click();
+    await page.locator('.event-earnings-reference').waitFor();
+   }else{await withdraw.waitFor();assert.equal(await withdraw.isDisabled(),true);await page.getByText('Ready to withdraw',{exact:true}).waitFor();}
    assert.equal(await page.getByText('Financial activity',{exact:true}).count(),0);
    if(process.env.REGISTRATION_CAPTURE_DIR)await page.screenshot({path:process.env.REGISTRATION_CAPTURE_DIR+'/workspace-finance-'+(ticketing?'tickets':'restaurant')+'.png',fullPage:true});
    if(!ticketing){
