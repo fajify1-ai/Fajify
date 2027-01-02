@@ -99,6 +99,7 @@ try{
   if(name==='Fixture Disabled stock'&&!tierAware)continue;
   const card=page.locator('.v2-event-card').filter({has:page.getByRole('button',{name:'Open '+name,exact:true})});
   await card.locator('.v2-event-card-status').getByText(status,{exact:true}).waitFor();
+  if(name==='Fixture Ticket'){const listProgress=card.getByRole('progressbar',{name:'Tickets sold',exact:true});await listProgress.waitFor();assert.equal(await listProgress.getAttribute('aria-valuenow'),'62','Listed event progress excludes 9 temporary holds');}
   await page.getByRole('button',{name:'Open '+name,exact:true}).click();
   const detail=page.locator('.v2-event-detail');
   await detail.locator('.v2-featured-badge').waitFor();
