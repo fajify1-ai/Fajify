@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Run only on disposable CI runner, using local synthetic API and HTTPS.
 set -euo pipefail
-app="${1:?business_web, customer_web or admin_web}"
+app="${1:?business_web, customer_web, ticket_web or admin_web}"
 image="${2:?local tested image}"
-case "$app" in business_web|customer_web|admin_web) ;; *) exit 2;; esac
+case "$app" in business_web|customer_web|ticket_web|admin_web) ;; *) exit 2;; esac
 tmp="$(mktemp -d)"
 container="faji-standalone-${app//_/-}-$$"
 proxy_pid=""
@@ -54,6 +54,9 @@ if [ "$app" = business_web ];then
  DOOR_WEB_ORIGIN="$origin" DOOR_API_PORT=4198 node apps/business_web/test/custom-roles.browser.mjs
  FINANCE_REPORT_WEB_ORIGIN="$origin" FINANCE_REPORT_API_PORT=4198 node apps/business_web/test/finance-report.browser.mjs
 
+elif [ "$app" = ticket_web ];then
+ boot 4191
+ FAJI_TICKET_TEST_ORIGIN="$origin" FAJI_TICKET_FIXTURE_API_PORT=4191 FAJI_TICKET_TEST_OUTPUT="$tmp/ticket-qa" node apps/ticket_web/test/storefront.browser.mjs
 elif [ "$app" = admin_web ];then
  boot 4191
  ADMIN_TEST_ORIGIN="$origin" ADMIN_TEST_API_PORT=4191 node tooling/admin-performance-browser.mjs

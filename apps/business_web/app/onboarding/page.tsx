@@ -19,7 +19,11 @@ export default async function Page({searchParams}:{searchParams:Promise<{entry?:
    const [bankBootstrap,feeDefaults,ninStatus]=await Promise.all([businessRegistrationPayout(draft),businessRegistrationFees(draft),businessRegistrationNin(draft)]);
    return <Registration identity={identity} verificationUser={user} firstRegistration initialRegistration={{draft,kycStatus:status,...bankBootstrap,feeDefaults,ninStatus}}/>;
   }
-  if((!identity.memberships?.length&&(identity.doorEvents?.length||identity.merchantAssignments?.length))||(await searchParams).entry==='login')redirect('/dashboard');
+  // Both fresh server proofs and registration completion are already verified.
+  // Render the authorized workspace now; avoid a second RSC navigation and
+  // repeating those same checks solely to reach the canonical dashboard URL.
+  if((await searchParams).entry==='login')return <Client registrationV2 identity={identity as Identity} canonicalDashboard/>;
+  if(!identity.memberships?.length&&(identity.doorEvents?.length||identity.merchantAssignments?.length))redirect('/dashboard');
  }
  return <Client registrationV2={process.env.FAJI_BUSINESS_REGISTRATION_V2==='true'} identity={identity as Identity}/>;
 }

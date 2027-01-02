@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { platform, PlatformError } from '@faji/web-ui/client';
 import type { Identity, MerchantRow } from '@faji/web-ui/types';
 import { mayKeepHomeSnapshot } from './homeRefreshPolicy';
@@ -144,7 +144,7 @@ export function useWorkspace(initial: Identity) {
   const [ready, setReady] = useState(false);
   const [accessLost, setAccessLost] = useState(false);
   const invalidateAccess = useCallback(() => setAccessLost(true), []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     setPreferred(read(key) ?? '');
     const freshLogin=readSession(BUSINESS_LOGIN_SELECTION)==='1';
     const restored=freshLogin?PENDING_SELECTION:readSession(sessionKey);

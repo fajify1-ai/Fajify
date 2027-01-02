@@ -128,7 +128,13 @@ export default function BusinessOnboardingScreen({ translate, submissionError,li
   const [pendingPin,setPendingPin]=useState(false)
 
   const fields=JSON.parse(initialDraft?.fields??'{}') as Record<string,string|string[]|number>;
-  const [step, setStep] = useState(initialDraft?.step??1)
+  // V2 corrections preserve the authoritative expression and location. These
+  // are not legacy business-type or map editing steps.
+  const v2Correction=correction&&typeof fields.v2==='string';
+  const retainedSetup=v2Correction?JSON.parse(String(fields.v2)) as {kind:'restaurant'|'tickets';categoryLabel:string;locationDeferred?:boolean}:undefined;
+  const firstEditableStep=v2Correction?4:1;
+  const restoredStep=Math.max(firstEditableStep,initialDraft?.step??1);
+  const [step, setStep] = useState(v2Correction&&restoredStep===7?8:restoredStep)
 
   const [category,    setCategory]    = useState(String(fields.category??''))
   const [services,    setServices]    = useState<string[]>(Array.isArray(fields.services)?fields.services:[])
@@ -138,6 +144,7 @@ export default function BusinessOnboardingScreen({ translate, submissionError,li
   const [phone,       setPhone]       = useState(String(fields.phone??''))
   const [bizName,     setBizName]     = useState(initialDraft?.businessName??'')
   const [regNum,      setRegNum]      = useState(String(fields.regNum??''))
+  const [certificateName,setCertificateName]=useState(String(fields.certificateName??''))
   const [bizAddr,     setBizAddr]     = useState(String(fields.bizAddr??''))
   const [idType, setIdType] = useState(String(fields.idType??''))
   const [idFile, setIdFile] = useState<File|null>(null)
@@ -180,7 +187,7 @@ export default function BusinessOnboardingScreen({ translate, submissionError,li
     return isCoordinate(initial)?initial:null;
   })
   const [manual,setManual]=useState(()=>!point&&Boolean(bizAddr||city||lga||landmark))
-  useEffect(()=>{onDraftChange?.({step,businessName:bizName,fields:JSON.stringify({category,services,scale,fullName,email,phone,regNum,bizAddr,city,lga,landmark,idType,...point})});},[step,bizName,category,services,scale,fullName,email,phone,regNum,bizAddr,city,lga,landmark,idType,point,onDraftChange]);
+  useEffect(()=>{onDraftChange?.({step,businessName:bizName,fields:JSON.stringify({category,services,scale,fullName,email,phone,regNum,certificateName:regNum?certificateName:'',bizAddr,city,lga,landmark,idType,...point,...(v2Correction?{v2:fields.v2}:{})})});},[step,bizName,category,services,scale,fullName,email,phone,regNum,certificateName,bizAddr,city,lga,landmark,idType,point,onDraftChange,v2Correction,fields.v2]);
 
 
   const s: S = {
@@ -201,6 +208,7 @@ export default function BusinessOnboardingScreen({ translate, submissionError,li
   const phoneHint='Enter 11 digits starting with 0, or +234 followed by 10 digits. For other countries, include the country code.'
 
   const canAdvance = (current = step) => {
+    if(v2Correction&&(current<firstEditableStep||current===7))return true;
     if (current === 1) return !!category
     if (current === 2) return services.length > 0
     if (current === 3) return !!scale
@@ -212,8 +220,8 @@ export default function BusinessOnboardingScreen({ translate, submissionError,li
     return true
   }
 
-  const next = () => { if (step < TOTAL_STEPS) {setStep(n => n + 1);window.scrollTo(0,0);} }
-  const prev = () => { setPendingPin(false);if (step > 1) {setStep(n => n - 1);window.scrollTo(0,0);} else onBack() }
+  const next = () => { if (step < TOTAL_STEPS) {setStep(n => v2Correction&&n===6?8:n+1);window.scrollTo(0,0);} }
+  const prev = () => { setPendingPin(false);if (step > firstEditableStep) {setStep(n => v2Correction&&n===8?6:n-1);window.scrollTo(0,0);} else onBack() }
 
   const wrap = (children: React.ReactNode) => (
     <div className="business-onboarding min-h-screen flex flex-col w-full font-[family-name:var(--font-ui)]"
@@ -359,6 +367,7 @@ export default function BusinessOnboardingScreen({ translate, submissionError,li
       <div className="px-5 pb-8 flex flex-col gap-3.5">
         <Field label={tr("Business Name")}                       value={bizName} onChange={setBizName} placeholder="e.g. Shiro Lagos"               s={s} />
         <Field label={tr("CAC / Registration Number (optional)")} value={regNum}  onChange={setRegNum}  placeholder="RC-123456"                       s={s} />
+        {correction&&regNum&&<Field label={tr("Registered certificate name (optional)")} value={certificateName} onChange={setCertificateName} maxLength={120} placeholder={tr("Name on the certificate")} s={s} />}
         {!connected&&<Field label={tr("Business Address")} value={bizAddr} onChange={setBizAddr} placeholder="12 Admiralty Way, Lekki, Lagos" s={s} />}
         <div>
           <p className="text-[11px] font-bold uppercase tracking-wider mb-2" style={{ color: s.muted }}>
@@ -369,11 +378,11 @@ export default function BusinessOnboardingScreen({ translate, submissionError,li
             <p className="text-[22px]">{CATEGORIES.find(c => c.id === category)?.emoji}</p>
             <div>
               <p className="text-[14px] font-black" style={{ color: connected ? (s.dark ? '#FF9690' : '#AC211D') : RED }}>
-                {tr(CATEGORIES.find(c => c.id === category)?.label ?? "")}
+                {retainedSetup?(retainedSetup.kind==='tickets'?tr('Ticketing'):tr('Reservations'))+(retainedSetup.categoryLabel?' · '+tr(retainedSetup.categoryLabel):''):tr(CATEGORIES.find(c => c.id === category)?.label ?? "")}
               </p>
-              <button onClick={() => setStep(1)} className="text-[11px] font-medium" style={{ color: s.muted }}>
+              {!v2Correction&&<button onClick={() => setStep(1)} className="text-[11px] font-medium" style={{ color: s.muted }}>
                 {tr("Change →")}
-              </button>
+              </button>}
             </div>
           </div>
         </div>
@@ -476,24 +485,24 @@ export default function BusinessOnboardingScreen({ translate, submissionError,li
 
       <div className="px-5 pb-8 flex flex-col gap-3">
         {[
-          { title: 'Business Type', step: 1, content: catObj   ? `${catObj.emoji} ${tr(catObj.label)}`     : '—' },
+          { title: 'Business Type', step: 1, content: retainedSetup?(retainedSetup.kind==='tickets'?tr('Ticketing'):tr('Reservations'))+(retainedSetup.categoryLabel?' · '+tr(retainedSetup.categoryLabel):''):catObj?`${catObj.emoji} ${tr(catObj.label)}`:'—' },
           { title: 'Services',      step: 2, content: services.length > 0 ? services.map(id => tr(SERVICES.find(sv => sv.id === id)?.label ?? "")).join(', ') : '—' },
           { title: 'Scale',         step: 3, content: scaleObj ? `${scaleObj.emoji} ${tr(scaleObj.label)}` : '—' },
           { title: 'Contact',       step: 4, content: [fullName, email, phone].filter(Boolean).join(' · ') || '—' },
           { title: 'Business',      step: 5, content: [bizName, bizAddr].filter(Boolean).join(' — ')    || '—' },
           { title: 'Verification',  step: 6, content: evidence.length ? `${tr(ID_TYPES.find(type=>type.value===idType)?.label??"Document")} · ${tr("{count} business photo(s) selected", { count: photos.length })}` : correction ? tr("Existing evidence remains attached") : tr("Documents not selected") },
-          { title: 'Location',      step: 7, content: [city, lga, landmark].filter(Boolean).join(' · ') || '—' },
-        ].map(row => (
+          { title: 'Location',      step: 7, content: v2Correction?tr('Location changes are managed in business settings.'):[city, lga, landmark].filter(Boolean).join(' · ') || '—' },
+        ].filter(row=>!v2Correction||row.step!==3||!!scaleObj).map(row => (
           <div key={tr(row.title)} className="rounded-[18px] p-4 flex items-start justify-between gap-3"
             style={{ background: s.surface, border: `1px solid ${s.border}` }}>
             <div className="flex-1">
               <p className="text-[10px] font-bold uppercase tracking-widest mb-1" style={{ color: s.muted }}>{row.title}</p>
               <p className="text-[13px] font-semibold leading-snug" style={{ color: s.ink }}>{row.content}</p>
             </div>
-            <button onClick={() => setStep(row.step)}
+            {(!v2Correction||row.step>=firstEditableStep&&row.step!==7)&&<button onClick={() => setStep(row.step)}
               className="text-[11px] font-black shrink-0 mt-0.5" style={{ color: connected ? (s.dark ? '#FF9690' : '#AC211D') : RED }}>
               {tr("Edit")}
-            </button>
+            </button>}
           </div>
         ))}
 

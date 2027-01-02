@@ -995,14 +995,34 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
   await assert.rejects(service.review('synthetic-admin',deferredId,'approved'),{status:409});
   assert.equal((await api().post(deferredBase+'/verification-documents').set(authenticated).send({name:'front.png',mime:'image/png',base64:validPng,documentType:'business_photo'})).status,200);
   await assert.rejects(service.review('synthetic-admin',deferredId,'approved'),{status:409});
+  let reviewRevision=0;
+  if(deferredKind==='mobile tickets'){
+   const original=(await owner.query('SELECT snapshot FROM web_business_submissions WHERE application_id=$1',[deferredId])).rows[0].snapshot;
+   const branchBefore=(await owner.query('SELECT address FROM business_branches WHERE id=$1',[deferredWorkspace.body.registered_branch_id])).rows[0].address;
+   await service.review('synthetic-admin',deferredId,'rejected','Please correct your submitted business evidence.');
+   const legacyFields:Record<string,unknown>={...deferredFields,category:'restaurant',services:['tickets'],scale:'medium',bizAddr:'Unreviewed address',city:'Unreviewed city',lga:'Unreviewed area'};delete legacyFields.v2;
+   await owner.query('INSERT INTO web_business_correction_drafts(application_id,revision,data) VALUES($1,20,$2)',[deferredId,JSON.stringify({step:8,businessName:'Corrected mobile venue',fields:JSON.stringify(legacyFields)})]);
+   const correctionUrl=deferredBase+'/correction-draft';
+   const read=await api().get(correctionUrl).set(authenticated);assert.equal(read.status,200);assert.equal(read.body.data.revision,20);
+   const restoredFields=JSON.parse(read.body.data.data.fields);assert.equal(restoredFields.category,original.category);assert.deepEqual(restoredFields.services,original.services);
+   assert.equal(restoredFields.scale,original.scale);assert.deepEqual(JSON.parse(restoredFields.v2),original.v2);assert.equal(restoredFields.bizAddr,original.business.address);
+   assert.equal((await api().get(correctionUrl).set(otherProofHeaders)).status,404);
+   assert.equal((await api().post(deferredBase+'/resubmit').set(authenticated).send({draftRevision:19})).status,409);
+   const resubmit=await api().post(deferredBase+'/resubmit').set(authenticated).send({draftRevision:20});assert.equal(resubmit.status,201,JSON.stringify(resubmit.body));
+   const state=(await owner.query('SELECT status,review_revision FROM business_onboarding WHERE id=$1',[deferredId])).rows[0];assert.equal(state.status,'pending');reviewRevision=state.review_revision;
+   const after=(await owner.query('SELECT snapshot FROM web_business_submissions WHERE application_id=$1',[deferredId])).rows[0].snapshot;
+   assert.equal(after.businessName,'Corrected mobile venue');assert.deepEqual(after.v2,original.v2);assert.equal(after.category,original.category);assert.deepEqual(after.services,original.services);assert.equal(after.scale,original.scale);assert.deepEqual(after.location,original.location);assert.equal(after.business.address,branchBefore);
+   assert.equal((await owner.query('SELECT address FROM business_branches WHERE id=$1',[deferredWorkspace.body.registered_branch_id])).rows[0].address,branchBefore);
+   await assert.rejects(service.review('synthetic-admin',deferredId,'approved',undefined,reviewRevision),{status:409,message:'Complete and approve the registered location before approving this business'});
+  }
   const deferredBranch=deferredWorkspace.body.registered_branch_id;
   const loc='/api/v1/businesses/'+deferredId+'/branches/'+deferredBranch+'/location';
   const locSaved=await api().put(loc+'/draft').set(authenticated).send({revision:0,address:'12 Synthetic Street',city:'Lagos',area:'Ikeja',landmark:'',latitude:6.6,longitude:3.35});
   assert.equal(locSaved.status,200,JSON.stringify(locSaved.body));
   assert.equal((await api().post(loc+'/'+locSaved.body.id+'/submit').set(authenticated).send({revision:locSaved.body.revision})).status,201);
-  await assert.rejects(service.review('synthetic-admin',deferredId,'approved'),{status:409});
+  await assert.rejects(service.review('synthetic-admin',deferredId,'approved',undefined,reviewRevision),{status:409});
   assert.equal((await api().post('/api/v1/admin/governance/location-reviews/'+locSaved.body.id+'/decision').set(auth(ninReviewer)).send({decision:'approved',revision:locSaved.body.revision,reason:'Verified synthetic location'})).status,201);
-  assert.equal((await service.review('synthetic-admin',deferredId,'approved')).status,'approved');
+  assert.equal((await service.review('synthetic-admin',deferredId,'approved',undefined,reviewRevision)).status,'approved');
   }
   // Simulate an already-submitted pre-migration V2 application for a different
   // verified-email owner. Its pending generic evidence may still resume; a fresh
@@ -1046,13 +1066,16 @@ test('V2 registration verifies email without linking a phone, saves resumable dr
   const correctionResult=await api().get(correction).set(authenticated);
   assert.equal(correctionResult.status,200);
   const oldCorrection=correctionResult.body.data;
+  const originalCorrection=(await owner.query('SELECT snapshot FROM web_business_submissions WHERE application_id=$1',[id])).rows[0].snapshot;
   assert.equal(JSON.parse(oldCorrection.data.fields).scale,'');
-  const revised=await api().put(correction).set(authenticated).send({...oldCorrection.data,revision:oldCorrection.revision,businessName:'Corrected synthetic business'});
+  const tamperedFields={...JSON.parse(oldCorrection.data.fields),category:'restaurant',services:['ordering'],scale:'small',bizAddr:'Unreviewed address'};delete tamperedFields.v2;
+  const revised=await api().put(correction).set(authenticated).send({...oldCorrection.data,revision:oldCorrection.revision,businessName:'Corrected synthetic business',fields:JSON.stringify(tamperedFields)});
   assert.equal(revised.status,200,JSON.stringify(revised.body));
+  const canonicalFields=JSON.parse(revised.body.data.data.fields);assert.deepEqual(JSON.parse(canonicalFields.v2),originalCorrection.v2);assert.equal(canonicalFields.category,originalCorrection.category);assert.deepEqual(canonicalFields.services,originalCorrection.services);assert.equal(canonicalFields.bizAddr,originalCorrection.business.address);
   const resubmitted=await api().post('/api/v1/business/onboarding/'+id+'/resubmit').set(authenticated).send({draftRevision:revised.body.data.revision});
   assert.equal(resubmitted.status,201,JSON.stringify(resubmitted.body));
   const corrected=(await owner.query('SELECT snapshot FROM web_business_submissions WHERE application_id=$1',[id])).rows[0].snapshot;
-  assert.equal(corrected.scale,'');assert.equal(corrected.category,'other');
+  assert.equal(corrected.scale,'');assert.equal(corrected.category,'other');assert.deepEqual(corrected.v2,originalCorrection.v2);assert.deepEqual(corrected.location,originalCorrection.location);assert.equal(corrected.business.certificateName,originalCorrection.business.certificateName);
 });
 
 test('Business email OTP is expiring, attempt-limited, and unavailable when delivery is disabled',async()=>{

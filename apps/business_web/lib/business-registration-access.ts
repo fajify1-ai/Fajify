@@ -142,9 +142,9 @@ export async function businessRegistrationPayout(draft:RegistrationDraft):Promis
 export async function businessLandingPath(identity:RegistrationIdentity){
  return registrationV2Enabled()&&(await businessRegistrationContext(identity)).registrationOnly?'/onboarding':'/dashboard';
 }
-export async function requireBusinessRegistrationComplete(identity:RegistrationIdentity,allowDoorWorkspace=false){
+export async function requireBusinessRegistrationComplete(identity:RegistrationIdentity,allowDoorWorkspace=false,proof?:ReturnType<typeof beginBusinessRegistrationProof>){
  if(!registrationV2Enabled())return;
- const context=await businessRegistrationContext(identity);
+ const context=await businessRegistrationContext(identity,false,proof);
  if(context.registrationOnly)redirect('/onboarding');
  if(!allowDoorWorkspace&&!validMemberships(identity).length&&(validDoorEvents(identity).length||validCustomAssignments(identity).length))redirect('/dashboard');
 }

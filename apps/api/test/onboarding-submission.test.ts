@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {applicationSnapshot,correctionDraft} from '../src/web-completion/onboarding';
+import {applicationSnapshot,canonicalCorrectionData,correctionDraft} from '../src/web-completion/onboarding';
 const fields={category:'restaurant',services:['ordering','reservations'],scale:'small',fullName:' Ada Merchant ',email:'ada@example.test',phone:'+2348012345678',regNum:'',bizAddr:'12 Real Street',city:'Lagos',lga:'Lekki',landmark:''};
 const complete={step:8,businessName:' A merchant ',fields:JSON.stringify(fields)};
 test('application snapshots validate and normalize all merchant application sections without asserting identity verification',()=>{
@@ -30,3 +30,14 @@ test('optional CAC certificate name is preserved without changing older applicat
  for(const invalid of ['x','a'.repeat(121),'Company\nName',5])assert.throws(()=>applicationSnapshot({...complete,fields:JSON.stringify({...fields,regNum:'RC1234567',certificateName:invalid})}));
  assert.throws(()=>applicationSnapshot({...complete,fields:JSON.stringify({...fields,regNum:'',certificateName:'Company Ltd'})}));
 });
+
+ test('obsolete V2 correction drafts retain ticketing mode, deferred location and original setup',()=>{
+ const hours=Array.from({length:7},()=>({open:true,from:['9','00','AM'],to:['5','00','PM']}));
+ const original=applicationSnapshot({...complete,fields:JSON.stringify({...fields,category:'other',services:['tickets'],scale:'',bizAddr:'',city:'',lga:'',regNum:'RC1234567',certificateName:'Registered legal name',v2:JSON.stringify({stage:'location',kind:'tickets',fixed:false,categoryLabel:'',hours,menu:[],locationDeferred:true})})});
+ const {v2:_,...old}=JSON.parse(correctionDraft(original.businessName,original).fields);
+ const draft={step:8,businessName:'Corrected venue',fields:JSON.stringify({...old,category:'restaurant',services:['ordering'],scale:'medium',bizAddr:'Unreviewed address',city:'Unreviewed city',lga:'Unreviewed area',latitude:6.6,longitude:3.35})};
+ const canonical=canonicalCorrectionData(draft,original);
+ const corrected=applicationSnapshot(canonical);
+ assert.equal(corrected.businessName,'Corrected venue');assert.deepEqual(corrected.v2,original.v2);assert.equal(corrected.category,original.category);assert.deepEqual(corrected.services,original.services);assert.equal(corrected.scale,'');assert.deepEqual(corrected.location,original.location);assert.equal(corrected.business.address,original.business.address);assert.equal(corrected.business.certificateName,original.business.certificateName);
+ assert.deepEqual(canonicalCorrectionData(draft,applicationSnapshot(complete)),draft,'Legacy corrections retain their existing behavior');
+ });

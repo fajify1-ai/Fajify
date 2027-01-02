@@ -136,6 +136,221 @@ export async function platformProxy(request:NextRequest,audience:'customer'|'bus
      if(safe.includes(detail))message=detail;
     }catch{/* Never reflect uploaded data. */}
    }
+   if(audience==='business'&&((request.method==='POST'&&new RegExp('^business/onboarding/[a-f0-9-]{36}/resubmit
+    const known:Readonly<Record<string,string>>={
+     'Only a rejected application can be resubmitted':'This application is no longer rejected. Open Notifications to check its current status.',
+     'Draft changed. Reload before submitting.':'Your application changed. Reopen it before submitting again.',
+     'Draft changed. Reload before saving.':'Your application changed. Reopen it before saving again.',
+     'Account identity verification must be approved first':'Complete account identity verification before resubmitting.',
+     'A CAC or accepted alternative ID document and at least one business photo are required':'Add a business registration document and at least one business photo before resubmitting.',
+     'Complete and approve the registered location before approving this business':'Confirm your business location and request a location review.',
+     'Verify your account email before submitting':'Verify your account email before submitting.',
+     'Use the current account contact phone':'Use the current verified account contact phone.',
+    };
+    try{const result=JSON.parse(raw);const detail=result?.error?.message??result?.message;if(typeof detail==='string'&&Object.hasOwn(known,detail))message=known[detail];}catch{/* Keep the safe fallback. */}
+   }
+   if(upstream.status===409){
+    try{
+     const detail=JSON.parse(raw)?.error?.message;
+     if(detail==='Business sales are paused'||detail==='Business sales are paused or unavailable')message=detail;
+    }catch{/* Keep the safe fallback. */}
+   }
+   if(upstream.status===409&&path==='admin/access/staff-invitations'){
+    try{
+     if(JSON.parse(raw)?.error?.message==='That email already belongs to a Fajify account. Use a dedicated staff email.')
+      message='That email already belongs to a Fajify account. Use a dedicated staff email.';
+    }catch{/* Keep the safe fallback. */}
+   }
+   if(upstream.status===409&&path.endsWith('/pickup'))message='Invalid or expired code, or this order is no longer ready. Refresh and check the customer’s latest code.';
+   if(upstream.status===404&&path.endsWith('/pickup-code'))message='This order is no longer ready for pickup. Refresh your orders.';
+   if(upstream.status===429&&(path==='mapping/web-load'||path==='business/onboarding/location-search'))message='The monthly mapping allowance has been reached.';
+   if(privateDocument&&upstream.status===404)message='This verification document could not be found.';
+   if(path.startsWith('waitlist')&&upstream.status===403)message='This signup request was blocked. Refresh the page and try again.';
+   if(/^businesses\/[^/]+\/branches\/[^/]+\/reservation-calendar$/.test(path)&&[400,409].includes(upstream.status)){
+    const knownMessages=[
+     'Guest limits must fit the seating capacity',
+     'Each date must be unique and fit a complete seating',
+     'Enter a reservation name and hours that fit at least one seating',
+     'Choose an approved, active branch',
+     'Capacity is below seats already booked or held',
+    ];
+    if(upstream.status===400)message='Check the seating capacity, guest limits, fees and opening hours before publishing.';
+    try{
+     const detail=JSON.parse(raw)?.error?.message;
+     if(knownMessages.includes(detail))message=detail+'.';
+    }catch{/* Keep the safe fallback for unexpected upstream responses. */}
+   }
+   if(request.method==='POST'&&/^businesses\/[^/]+\/branches\/[^/]+\/availability$/.test(path)&&[400,404,409].includes(upstream.status)){
+    try{
+     const detail=JSON.parse(raw)?.error?.message;
+     if(detail==='Choose a start time in the future')message='Choose a start time in the future.';
+     else if(detail==='This seating overlaps an existing time')message='This time overlaps an existing slot. Choose a different start or end time.';
+     else if(detail==='Published catalogue item unavailable')message='This service or package is no longer available. Refresh the catalogue and choose a published item.';
+    }catch{/* Keep the safe fallback for unexpected upstream responses. */}
+   }
+   if(path.startsWith('waitlist')&&upstream.status===400){
+    try{
+     const errorBody:unknown=JSON.parse(raw);
+     if(typeof errorBody==='object'&&errorBody!==null){
+      const apiError='error'in errorBody?errorBody.error:undefined;
+      const detail=apiError&&typeof apiError==='object'&&'message'in apiError
+       ?apiError.message
+       :'message'in errorBody?errorBody.message:undefined;
+      if(typeof detail==='string'&&detail.length<=200)message=detail;
+      else if(Array.isArray(detail)&&detail.length<=10&&detail.every(item=>typeof item==='string'&&item.length<=200)){
+       const validationMessage=detail.join(' ');
+       if(validationMessage.length<=500)message=validationMessage;
+      }
+     }
+    }catch{message='The request could not be completed. Check your details and try again.';}
+   }
+   return Response.json({message},{status:upstream.status,headers:responseHeaders});
+  }
+  // Project a strict status response, including nested fields, never SMTP credentials.
+  if(emailSettings){
+   const value=JSON.parse(raw);
+   if(!value||typeof value.managed!=='boolean'||typeof value.configured!=='boolean'||typeof value.canActivate!=='boolean'||
+    !(value.revision===null||typeof value.revision==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.revision))||
+    !(value.testedAt===null||typeof value.testedAt==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value.testedAt)))throw Error('Invalid email status');
+   function provider(config:unknown){
+    if(config===null)return null;
+    if(!config||typeof config!=='object')throw Error('Invalid email provider');
+    const {region,port,sender}=config as Record<string,unknown>;
+    if(typeof region!=='string'||!/^(?:us|eu|ap|sa|ca|me|af|il|mx)-[a-z]+(?:-[a-z]+)?-[1-9][0-9]?$/.test(region)||
+     (port!==465&&port!==587&&port!==2465&&port!==2587)||typeof sender!=='string'||sender.length>254||!/^[a-z0-9][a-z0-9._+-]{0,63}@[a-z0-9.-]+$/i.test(sender))throw Error('Invalid email provider');
+    return {region,port,sender};
+   }
+   return Response.json({managed:value.managed,configured:value.configured,revision:value.revision,draft:provider(value.draft),active:provider(value.active),testedAt:value.testedAt,canActivate:value.canActivate},{status:upstream.status,headers:responseHeaders});
+  }
+  // The Firebase browser bridge must never echo uploaded service credentials, tokens or provider responses.
+  if(path==='admin/settings/firebase'){
+   const value=JSON.parse(raw);
+   if(!value||typeof value.configured!=='boolean'||typeof value.androidConfigured!=='boolean'||typeof value.enabled!=='boolean'||
+    !(value.projectId===null||typeof value.projectId==='string'&&/^[a-z][a-z0-9-]{4,29}$/.test(value.projectId))||
+    typeof value.revision!=='string'||!(/^(?:empty|environment|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(value.revision)))throw Error('Invalid Firebase settings response');
+   return Response.json({configured:value.configured,androidConfigured:value.androidConfigured,enabled:value.enabled,
+    projectId:value.projectId,revision:value.revision},{status:upstream.status,headers:responseHeaders});
+  }
+  if(path==='admin/settings/firebase/test'){
+   if(JSON.parse(raw)?.accepted!==true)throw Error('Invalid Firebase test response');
+   return Response.json({accepted:true},{status:upstream.status,headers:responseHeaders});
+  }
+  return Response.json(raw?JSON.parse(raw):null,{status:upstream.status,headers:responseHeaders});
+ }catch{return Response.json({message:'The service is currently unavailable. No action has been confirmed.'},{status:503,headers:responseHeaders});}
+}
+,'i').test(path))||(request.method==='PUT'&&new RegExp('^business/onboarding/[a-f0-9-]{36}/correction-draft
+    const known:Readonly<Record<string,string>>={
+     'Only a rejected application can be resubmitted':'This application is no longer rejected. Open Notifications to check its current status.',
+     'Draft changed. Reload before submitting.':'Your application changed. Reopen it before submitting again.',
+     'Account identity verification must be approved first':'Complete account identity verification before resubmitting.',
+     'A CAC or accepted alternative ID document and at least one business photo are required':'Add a business registration document and at least one business photo before resubmitting.',
+     'Complete and approve the registered location before approving this business':'Confirm your business location and request a location review.',
+     'Verify your account email before submitting':'Verify your account email before submitting.',
+     'Use the current account contact phone':'Use the current verified account contact phone.',
+    };
+    try{const result=JSON.parse(raw);const detail=result?.error?.message??result?.message;if(typeof detail==='string'&&Object.hasOwn(known,detail))message=known[detail];}catch{/* Keep the safe fallback. */}
+   }
+   if(upstream.status===409){
+    try{
+     const detail=JSON.parse(raw)?.error?.message;
+     if(detail==='Business sales are paused'||detail==='Business sales are paused or unavailable')message=detail;
+    }catch{/* Keep the safe fallback. */}
+   }
+   if(upstream.status===409&&path==='admin/access/staff-invitations'){
+    try{
+     if(JSON.parse(raw)?.error?.message==='That email already belongs to a Fajify account. Use a dedicated staff email.')
+      message='That email already belongs to a Fajify account. Use a dedicated staff email.';
+    }catch{/* Keep the safe fallback. */}
+   }
+   if(upstream.status===409&&path.endsWith('/pickup'))message='Invalid or expired code, or this order is no longer ready. Refresh and check the customer’s latest code.';
+   if(upstream.status===404&&path.endsWith('/pickup-code'))message='This order is no longer ready for pickup. Refresh your orders.';
+   if(upstream.status===429&&(path==='mapping/web-load'||path==='business/onboarding/location-search'))message='The monthly mapping allowance has been reached.';
+   if(privateDocument&&upstream.status===404)message='This verification document could not be found.';
+   if(path.startsWith('waitlist')&&upstream.status===403)message='This signup request was blocked. Refresh the page and try again.';
+   if(/^businesses\/[^/]+\/branches\/[^/]+\/reservation-calendar$/.test(path)&&[400,409].includes(upstream.status)){
+    const knownMessages=[
+     'Guest limits must fit the seating capacity',
+     'Each date must be unique and fit a complete seating',
+     'Enter a reservation name and hours that fit at least one seating',
+     'Choose an approved, active branch',
+     'Capacity is below seats already booked or held',
+    ];
+    if(upstream.status===400)message='Check the seating capacity, guest limits, fees and opening hours before publishing.';
+    try{
+     const detail=JSON.parse(raw)?.error?.message;
+     if(knownMessages.includes(detail))message=detail+'.';
+    }catch{/* Keep the safe fallback for unexpected upstream responses. */}
+   }
+   if(request.method==='POST'&&/^businesses\/[^/]+\/branches\/[^/]+\/availability$/.test(path)&&[400,404,409].includes(upstream.status)){
+    try{
+     const detail=JSON.parse(raw)?.error?.message;
+     if(detail==='Choose a start time in the future')message='Choose a start time in the future.';
+     else if(detail==='This seating overlaps an existing time')message='This time overlaps an existing slot. Choose a different start or end time.';
+     else if(detail==='Published catalogue item unavailable')message='This service or package is no longer available. Refresh the catalogue and choose a published item.';
+    }catch{/* Keep the safe fallback for unexpected upstream responses. */}
+   }
+   if(path.startsWith('waitlist')&&upstream.status===400){
+    try{
+     const errorBody:unknown=JSON.parse(raw);
+     if(typeof errorBody==='object'&&errorBody!==null){
+      const apiError='error'in errorBody?errorBody.error:undefined;
+      const detail=apiError&&typeof apiError==='object'&&'message'in apiError
+       ?apiError.message
+       :'message'in errorBody?errorBody.message:undefined;
+      if(typeof detail==='string'&&detail.length<=200)message=detail;
+      else if(Array.isArray(detail)&&detail.length<=10&&detail.every(item=>typeof item==='string'&&item.length<=200)){
+       const validationMessage=detail.join(' ');
+       if(validationMessage.length<=500)message=validationMessage;
+      }
+     }
+    }catch{message='The request could not be completed. Check your details and try again.';}
+   }
+   return Response.json({message},{status:upstream.status,headers:responseHeaders});
+  }
+  // Project a strict status response, including nested fields, never SMTP credentials.
+  if(emailSettings){
+   const value=JSON.parse(raw);
+   if(!value||typeof value.managed!=='boolean'||typeof value.configured!=='boolean'||typeof value.canActivate!=='boolean'||
+    !(value.revision===null||typeof value.revision==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.revision))||
+    !(value.testedAt===null||typeof value.testedAt==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value.testedAt)))throw Error('Invalid email status');
+   function provider(config:unknown){
+    if(config===null)return null;
+    if(!config||typeof config!=='object')throw Error('Invalid email provider');
+    const {region,port,sender}=config as Record<string,unknown>;
+    if(typeof region!=='string'||!/^(?:us|eu|ap|sa|ca|me|af|il|mx)-[a-z]+(?:-[a-z]+)?-[1-9][0-9]?$/.test(region)||
+     (port!==465&&port!==587&&port!==2465&&port!==2587)||typeof sender!=='string'||sender.length>254||!/^[a-z0-9][a-z0-9._+-]{0,63}@[a-z0-9.-]+$/i.test(sender))throw Error('Invalid email provider');
+    return {region,port,sender};
+   }
+   return Response.json({managed:value.managed,configured:value.configured,revision:value.revision,draft:provider(value.draft),active:provider(value.active),testedAt:value.testedAt,canActivate:value.canActivate},{status:upstream.status,headers:responseHeaders});
+  }
+  // The Firebase browser bridge must never echo uploaded service credentials, tokens or provider responses.
+  if(path==='admin/settings/firebase'){
+   const value=JSON.parse(raw);
+   if(!value||typeof value.configured!=='boolean'||typeof value.androidConfigured!=='boolean'||typeof value.enabled!=='boolean'||
+    !(value.projectId===null||typeof value.projectId==='string'&&/^[a-z][a-z0-9-]{4,29}$/.test(value.projectId))||
+    typeof value.revision!=='string'||!(/^(?:empty|environment|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(value.revision)))throw Error('Invalid Firebase settings response');
+   return Response.json({configured:value.configured,androidConfigured:value.androidConfigured,enabled:value.enabled,
+    projectId:value.projectId,revision:value.revision},{status:upstream.status,headers:responseHeaders});
+  }
+  if(path==='admin/settings/firebase/test'){
+   if(JSON.parse(raw)?.accepted!==true)throw Error('Invalid Firebase test response');
+   return Response.json({accepted:true},{status:upstream.status,headers:responseHeaders});
+  }
+  return Response.json(raw?JSON.parse(raw):null,{status:upstream.status,headers:responseHeaders});
+ }catch{return Response.json({message:'The service is currently unavailable. No action has been confirmed.'},{status:503,headers:responseHeaders});}
+}
+,'i').test(path)))&&upstream.status===409){
+    const known:Readonly<Record<string,string>>={
+     'Only a rejected application can be resubmitted':'This application is no longer rejected. Open Notifications to check its current status.',
+     'Draft changed. Reload before submitting.':'Your application changed. Reopen it before submitting again.',
+     'Account identity verification must be approved first':'Complete account identity verification before resubmitting.',
+     'A CAC or accepted alternative ID document and at least one business photo are required':'Add a business registration document and at least one business photo before resubmitting.',
+     'Complete and approve the registered location before approving this business':'Confirm your business location and request a location review.',
+     'Verify your account email before submitting':'Verify your account email before submitting.',
+     'Use the current account contact phone':'Use the current verified account contact phone.',
+    };
+    try{const result=JSON.parse(raw);const detail=result?.error?.message??result?.message;if(typeof detail==='string'&&Object.hasOwn(known,detail))message=known[detail];}catch{/* Keep the safe fallback. */}
+   }
    if(upstream.status===409){
     try{
      const detail=JSON.parse(raw)?.error?.message;

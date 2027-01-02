@@ -35,7 +35,7 @@ import "./business-v2.css";
 import {VenueSettings} from './VenueSettings';
 import {OpeningHours} from './OpeningHours';
 import {Payouts,type Finance} from './Payouts';
-import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {platform,useResource} from '@faji/web-ui/client';
 import {BusinessPageLoading,BusinessState as State} from './BusinessLoading';
 import type {BusinessOverview,Identity,MerchantRow} from '@faji/web-ui/types';
@@ -75,8 +75,15 @@ function replaceDashboardLocation(tab:Tab,hash=''){
  url.hash=hash;
  history.replaceState(history.state,'',url);
 }
-type ClientProps={identity:Identity;experienceHref?:string;initialTab?:Tab;referenceReview?:boolean;registrationV2?:boolean;firstRegistration?:boolean};
+type ClientProps={identity:Identity;experienceHref?:string;initialTab?:Tab;referenceReview?:boolean;registrationV2?:boolean;firstRegistration?:boolean;canonicalDashboard?:boolean};
 export default function BusinessClient(props:ClientProps){
+ useLayoutEffect(()=>{
+  if(!props.canonicalDashboard)return;
+  const url=new URL(location.href);
+  if(url.pathname==='/onboarding'&&url.searchParams.get('entry')==='login'){
+   url.pathname='/dashboard';url.searchParams.delete('entry');history.replaceState(history.state,'',url);
+  }
+ },[props.canonicalDashboard]);
  // Re-enter through the server session guard on history restoration.
  useEffect(()=>{
   const hide=(event:PageTransitionEvent)=>{
@@ -105,8 +112,11 @@ function MerchantWorkspace({identity:initial,experienceHref,initialTab='Home',re
 const { tr, locale } = useBusinessLanguage();
    const {ready,accessLost,invalidateAccess,identity,memberships,selectionRequired,previousBusinessId,businessId,setBusinessId,branches,selectedBranch,available,setBranchId,version,light,theme}=useWorkspace(initial);
  const notificationCount=useUnreadNotifications(identity.subject);
- const kyc=useResource<{data:{status:'unverified'|'pending'|'verified'|'rejected';rejection_reason:string|null}}>('business/onboarding/account/kyc');
  const [tab,setTab]=useState<Tab>(initialTab),[scannerReturn,setScannerReturn]=useState<Tab>('Reservations'),[register,setRegister]=useState(false),[submitting,setSubmitting]=useState(false);
+ // The existing dashboard doesn't use KYC status except in account/registration
+ // screens. Load it fresh there rather than add a blocked request to login.
+ const needsKyc=firstRegistration||!memberships.length||register||['ID and business check','Identity verification','Business Management','Switch business','Verification'].includes(tab);
+ const kyc=useResource<{data:{status:'unverified'|'pending'|'verified'|'rejected';rejection_reason:string|null}}>(needsKyc?'business/onboarding/account/kyc':null);
  const business=useScoped<MerchantRow&{registration_kind?:string|null;reservation_setup?:ReservationPreferences&{opensMinute?:number;closesMinute?:number};registered_branch_id?:string|null;location_deferred?:boolean;location_verified?:boolean;location_photo_added?:boolean}>(businessId?`business/onboarding/${businessId}/workspace`:null,version);
  const selectedBranchData=branches.data?.find(value=>value.id===selectedBranch);
  const businessName=business.data?.display_name??tr(business.error?'Business unavailable':'Loading…');
@@ -184,7 +194,7 @@ const { tr, locale } = useBusinessLanguage();
  },[dashboardHref,experienceHref,ready,routeReady,startingSetup]);
  const canStartDraft=['pending','verified'].includes(kyc.data?.data.status??'');
  const [correction,setCorrection]=useState<string|null>(null);
- useEffect(()=>{
+ useLayoutEffect(()=>{
   const restore=()=>{
    const route=new URL(location.href);
    const savedTab=firstRegistration?undefined:tabs.find(value=>value===route.searchParams.get('tab'));
