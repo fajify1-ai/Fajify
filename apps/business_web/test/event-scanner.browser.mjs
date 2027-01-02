@@ -105,7 +105,7 @@ try{
  await page.getByRole('button',{name:'Close scanner'}).click();
  await page.getByRole('navigation',{name:'Merchant navigation'}).getByRole('button',{name:'Events',exact:true}).click();
  await page.getByRole('button',{name:'Open Fixture Ticket',exact:true}).click();
- await page.getByRole('button',{name:'Scan QR',exact:true}).click();
+ await page.getByRole('button',{name:'Scan',exact:true}).click();
  await page.getByText('Only tickets for this event can be redeemed here.').waitFor();
  const hash=new URL(page.url()).hash;
  assert.equal(hash,'#scan-event/'+biz+'/'+b+'/'+event+'/Events');

@@ -38,6 +38,9 @@ const api=createServer((req,res)=>{
  else if(clean.endsWith('/finance'))body={payableMinor:'0',recoveryDebtMinor:'0',payments:[],batches:[]};
  else if(clean.endsWith('/settlement-summary'))body={environment:'simulated',recipient:true,eligibleMinor:'0'};
  else if(clean.startsWith('discovery/events/')){status=404;body={message:'Public inventory is not the merchant inventory'};}
+ else if(clean.endsWith('/promo-codes'))body={items:[]};
+ else if(clean.endsWith('/ticket-classes'))body={items:clean.includes(fixtures[0][0])?[{id:'regular',name:'Regular',priceMinor:'1000000',capacity:800,issued:500,held:9,remaining:291,active:true},{id:'vip',name:'VIP',priceMinor:'3000000',capacity:200,issued:120,held:0,remaining:80,active:true}]:[]};
+ else if(clean.endsWith('/admissions')){const match=fixtures.find(row=>clean.includes(row[0]));body={total:match?.[5]??0,checkedIn:0,items:[],nextOffset:null};}
  else if(clean.startsWith('businesses/'+biz+'/branches/'+branch+'/events/')){
   const f=fixtures.find(row=>clean.endsWith('/'+row[0]));
   if(f){const [, , ,start,end,capacity,issued,held,cutoff,saleEligible,,saleRemaining]=f;
@@ -85,7 +88,7 @@ try{
  }
  assert.equal(await nav.getByRole('button',{name:'Home',exact:true}).getAttribute('aria-current'),'page');
  await factors.first().click();
- await page.getByRole('heading',{name:'Reviews',exact:true}).waitFor();
+ await page.getByRole('heading',{name:/Reviews/}).waitFor();
  await page.getByRole('button',{name:'Back',exact:true}).click();
  await health.getByRole('heading',{name:'Good',exact:true}).waitFor();
  await page.getByRole('button',{name:'Back',exact:true}).click();
@@ -98,10 +101,30 @@ try{
   await card.locator('.v2-event-card-status').getByText(status,{exact:true}).waitFor();
   await page.getByRole('button',{name:'Open '+name,exact:true}).click();
   const detail=page.locator('.v2-event-detail');
-  await detail.locator('.v2-featured-badge').getByText(status,{exact:true}).waitFor();
+  await detail.locator('.v2-featured-badge').waitFor();
+  if(status==='In progress')await detail.locator('.v2-featured-badge').getByText('Live',{exact:true}).waitFor();
+  if(['Sold out','Sales closed','Paused','No tickets available'].includes(status))await detail.locator('.v2-ticket-event-status').getByText(status,{exact:true}).waitFor();
   if(name==='Fixture Ticket'){
    await detail.getByText('620 / 1,000',{exact:true}).waitFor();
-   await detail.locator('.v2-event-data-row').filter({hasText:'Held'}).getByText('9',{exact:true}).waitFor();
+   const sold=detail.locator('.v2-ticket-sold-card');
+   assert.equal(await sold.getByRole('progressbar',{name:'Tickets sold'}).getAttribute('aria-valuenow'),'62');
+   await sold.getByText('Regular, ₦10,000',{exact:true}).waitFor();
+   await sold.getByText('500 / 800',{exact:true}).waitFor();
+   await sold.getByText('VIP, ₦30,000',{exact:true}).waitFor();
+   await sold.getByText('120 / 200',{exact:true}).waitFor();
+   await sold.getByText('0 so far',{exact:true}).waitFor();
+   assert.equal(await sold.getByText('Held',{exact:true}).count(),0);
+   assert.deepEqual(await detail.locator('.v2-ticket-event-actions button').allTextContents(),['Share','Scan','Door staff']);
+   assert.ok(await detail.getByRole('button',{name:'Send update',exact:true}).isDisabled());
+   for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:950});
+    const layout=await detail.evaluate(el=>{
+     const card=el.querySelector('.v2-ticket-sold-card').getBoundingClientRect(),hero=el.querySelector('.v2-event-hero').getBoundingClientRect(),tiles=el.querySelector('.v2-ticket-event-actions').getBoundingClientRect();
+     return {overflow:document.documentElement.scrollWidth>innerWidth+1,hero:hero.width,card:card.width,tiles:tiles.width};
+    });
+    assert.ok(!layout.overflow&&Math.abs(layout.card-layout.tiles)<=1&&layout.hero>=layout.card,JSON.stringify(layout));
+   }
+   await page.setViewportSize({width:390,height:900});
   }
   await detail.getByRole('button',{name:'Back',exact:true}).click();
  }

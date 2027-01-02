@@ -7,6 +7,9 @@ import {BusinessState as State} from './BusinessLoading';
 import {useBusinessLanguage} from './businessLanguage';
 import {MenuSheet} from './MenuView';
 import EventDoorStaff from './EventDoorStaff';
+import BusinessPromoCodes from './BusinessPromoCodes';
+import EventAdmissions from './EventAdmissions';
+import PublishedEventDetail,{EventToolGlyph} from './PublishedEventDetail';
 import {SlotControls} from './Features';
 import {useScoped} from './workspace';
 import {eventInputTime,eventScheduleInput} from './eventSchedule';
@@ -15,27 +18,28 @@ import TicketClasses,{TicketClassPrice} from './TicketClasses';
 import EventPublicLink from './EventPublicLink';
 import {eventOverviewEntries} from './EventOverview';
 import {type useMerchantEventData,eventDisplayRows} from './merchantEventData';
-import {eventListPhase,eventListSlot,eventDateLabel,pastEventCapacity,eventSaleStatus,useEventClock,type EventTab} from './eventPresentation';
+import {eventListPhase,eventListSlot,eventDateLabel,pastEventCapacity,eventSaleStatus,useEventClock,featuredEventTiming,featuredEventVenue,type EventTab} from './eventPresentation';
 
 type EventItem=MerchantRow & {menu_photo?:string;description?:string;service_paused?:boolean;referenceVenue?:string};
 type EventConfig={starts_at?:string;ends_at?:string;max_guests?:number};
 type Resource=ReturnType<typeof useResource<EventItem[]>>;
+type EventSection='overview'|'schedule'|'tickets'|'sales'|'share'|'door'|'promo'|'guests'|'edit';
 
 function EventHero({item,branch,back,subtitle,badge,referenceReview=false}:{item:EventItem;branch:string;back?:()=>void;subtitle?:string;badge?:string;referenceReview?:boolean}){
  const {tr}=useBusinessLanguage();
  const media=useResource<{data:{items:{url:string;alt:string}[]}}>(item.menu_photo||!branch?null:branch+'/catalogue/'+item.id+'/media');
  const src=item.menu_photo||media.data?.data?.items?.[0]?.url;
  const [failed,setFailed]=useState<string|null>(null);
- return <div className="v2-event-hero">{src&&failed!==src&&<img src={src} alt="" onError={()=>setFailed(src)} referrerPolicy="no-referrer"/>}{back&&<button className="v2-hero-back" onClick={back} aria-label={tr("Back")}>←</button>}{badge&&<span className="v2-featured-badge">{badge}</span>}<div className="v2-event-hero-copy"><h2>{referenceReview&&item.name==='Rooftop Night Party'?<>Rooftop<br/>Night Party</>:referenceReview&&item.name==='New Year Comedy Night'?<>New Year<br/>Comedy Night</>:item.name}</h2>{subtitle&&<p>{subtitle}</p>}</div></div>;
+ return <div className="v2-event-hero">{src&&failed!==src&&<img src={src} alt="" onError={()=>setFailed(src)} referrerPolicy="no-referrer"/>}{back&&<button type="button" className="v2-hero-back" onClick={back} aria-label={tr("Back")}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m14 5-7 7 7 7M7 12h14"/></svg></button>}{badge&&<span className="v2-featured-badge">{badge}</span>}<div className="v2-event-hero-copy"><h2>{referenceReview&&item.name==='Rooftop Night Party'?<>Rooftop<br/>Night Party</>:referenceReview&&item.name==='New Year Comedy Night'?<>New Year<br/>Comedy Night</>:item.name}</h2>{subtitle&&<p title={subtitle}>{subtitle}</p>}</div></div>;
 }
 
-export default function BusinessEvents({remote,branch,resource,slots,canManage,canTransact,owner=false,onScan,initialEventId,initialCreate=false,venue,referenceReview=false,onPromo,financeReport,score}:{remote:ReturnType<typeof useMerchantEventData>;initialEventId?:string;initialCreate?:boolean;venue?:string;referenceReview?:boolean;branch:string;resource:Resource;slots:ReturnType<typeof useResource<MerchantRow[]>>;canManage:boolean;canTransact:boolean;owner?:boolean;onScan:(id:string)=>void;onPromo?:(mode:'add'|'list')=>void;financeReport?:unknown;score?:unknown}){
+export default function BusinessEvents({remote,branch,resource,slots,canManage,canTransact,ticketing=false,admissionAllowed=canTransact,owner=false,onScan,initialEventId,initialCreate=false,venue,referenceReview=false,onPromo,financeReport,score}:{remote:ReturnType<typeof useMerchantEventData>;initialEventId?:string;initialCreate?:boolean;venue?:string;referenceReview?:boolean;branch:string;resource:Resource;slots:ReturnType<typeof useResource<MerchantRow[]>>;canManage:boolean;canTransact:boolean;owner?:boolean;ticketing?:boolean;admissionAllowed?:boolean;onScan:(id:string)=>void;onPromo?:(mode:'add'|'list')=>void;financeReport?:unknown;score?:unknown}){
  const {tr,locale}=useBusinessLanguage();
  const [filter,setFilter]=useState<EventTab>(canTransact?'upcoming':'drafts');
  const [selected,select]=useState<string|undefined>(initialEventId);
- const [editor,setEditor]=useState<{item:EventItem|null}|null>(initialCreate&&canManage?{item:null}:null);
+ const [editor,setEditor]=useState<{item:EventItem|null;duplicate?:EventItem}|null>(initialCreate&&canManage?{item:null}:null);
  const [message,setMessage]=useState('');
- const [section,setSection]=useState<'overview'|'schedule'|'tickets'|'sales'>('overview');
+ const [section,setSection]=useState<EventSection>('overview');
  const events=(resource.data??[]).filter(item=>item.kind==='event'&&item.active!==false).map(item=>canTransact?item:{...item,published:false});
  const item=events.find(i=>i.id===selected);
  const ledger=canManage&&validEventLedger(financeReport)?financeReport:null;
@@ -55,14 +59,28 @@ export default function BusinessEvents({remote,branch,resource,slots,canManage,c
  const displayed=events.filter(i=>eventListPhase(i,rows,now)===filter);
  const listingDate=(event:EventItem,ended=false)=>[eventDateLabel(eventListSlot(event,rows,now)?.starts_at??event.starts_at,locale,now,ended)||tr('Schedule not available'),referenceReview&&event.referenceVenue?event.referenceVenue:venue].filter(Boolean).join(', ');
  const eventEntries=new Map(eventOverviewEntries(events,rows,now).map(entry=>[entry.item.id,entry]));
+ const publishedTicket=Boolean(ticketing&&!referenceReview&&item?.published===true);
+ const eventSlot=item?eventListSlot(item,rows,now):undefined;
+ const timing=featuredEventTiming(eventSlot,publishedTicket&&admissionAllowed,now,locale);
+ const eventPlace=featuredEventVenue(venue);
+ const timingCaption=(timing||publishedTicket&&isPast)&&eventSlot?.starts_at?eventDateLabel(eventSlot.starts_at,locale,now).replace(/^Today, /,tr('Today')+', '):'';
+ const eventSubtitle=timingCaption?[timingCaption,eventPlace].filter(Boolean).join(', '):'';
+ const saleStatus=item?eventSaleStatus(item,rows,now,stock,referenceReview):'Draft';
+ const heroBadge=publishedTicket?(timing?(timing.kind==='status'?tr(timing.badge):timing.badge):isPast?tr('Ended'):undefined):tr(saleStatus);
+ const doorStart=config.data?.starts_at??eventSlot?.starts_at,doorEnd=config.data?.ends_at??eventSlot?.ends_at;
+ const canDoor=owner&&admissionAllowed&&!referenceReview&&!!doorStart&&!!doorEnd&&Number.isFinite(Date.parse(doorStart))&&Date.parse(doorEnd)>Date.parse(doorStart);
+ const canReadAdmissions=publishedTicket&&canManage&&admissionAllowed;
+ const showSection=(value:EventSection)=>{setSection(value);window.scrollTo(0,0)};
+ const sectionTitle:Record<EventSection,string>={overview:'Overview',schedule:'When and where',tickets:'Tickets',sales:'Sales stats',share:'Share',door:'Door staff',promo:'Promo codes',guests:'Guest list',edit:'Edit event'};
  return <div className="v2-events">
  {!branch?<p>{tr('Select a branch to manage menu items.')}</p>:
  <State loading={resource.loading||remote.loading} error={resource.error} retry={()=>{resource.reload();remote.reload()}}>
- {!item&&section==='sales'&&archivedSales&&ledger?<section className="v2-event-detail" data-section="sales"><button className="v2-back" onClick={()=>setSection('overview')}>← {tr('Events')}</button><div className="v2-event-detail-title"><h2>{tr('Sales stats')}</h2></div><LedgerEventEarnings report={ledger} bank={null} detailed score={score}/></section>:item?<section className="v2-event-detail" data-section={section}>
-  {section==='overview'?<EventHero item={item} branch={branch} back={()=>open(undefined)} subtitle={date(config.data?.starts_at??entry?.slot?.starts_at)} badge={tr(eventSaleStatus(item,rows,now,stock,referenceReview))}/>:<><button className="v2-back" onClick={()=>setSection('overview')}>← {tr(section==='sales'?'Back':'Events')}</button><div className="v2-event-detail-title">{section!=='sales'&&<p>{item.name}</p>}<h2>{tr(section==='sales'?'Sales stats':section==='schedule'?'When and where':'Tickets')}</h2></div></>}
+ {!item&&section==='sales'&&archivedSales&&ledger?<section className="v2-event-detail" data-section="sales"><button className="v2-back" onClick={()=>setSection('overview')}>← {tr('Events')}</button><div className="v2-event-detail-title"><h2>{tr('Sales stats')}</h2></div><LedgerEventEarnings report={ledger} bank={null} detailed score={score}/></section>:item&&section==='promo'&&publishedTicket&&canManage?<BusinessPromoCodes key={item.id} branch={branch} events={resource.data??[]} referenceReview={false} onBack={()=>showSection('overview')}/>:item?<section className="v2-event-detail" data-section={section} data-published-ticket={publishedTicket||undefined}>
+  {section==='overview'?<EventHero item={item} branch={branch} back={()=>open(undefined)} subtitle={publishedTicket?eventSubtitle:date(config.data?.starts_at??entry?.slot?.starts_at)} badge={heroBadge}/>:<><button type="button" className="v2-back" onClick={()=>showSection('overview')}>← {tr(publishedTicket||section==='sales'?'Back':'Events')}</button><div className="v2-event-detail-title">{section!=='sales'&&<p>{item.name}</p>}<h2>{tr(sectionTitle[section])}</h2></div></>}
   {message&&<p role="status" className="v2-event-notice">{message}</p>}
-  {canManage&&section!=='overview'&&section!=='sales'&&<div className="v2-event-tabs" role="group" aria-label={tr('Event setup')} >{(['overview','schedule','tickets'] as const).map((part,i)=><button key={part} aria-pressed={section===part} onClick={()=>setSection(part)}><span>{i+1}</span>{tr(part==='overview'?'Overview':part==='schedule'?'When and where':'Tickets')}</button>)}</div>}
-  {section==='overview'&&<div className="v2-event-detail-columns"><div className="v2-event-detail-left">
+  {canManage&&(section==='schedule'||section==='tickets')&&<div className="v2-event-tabs" role="group" aria-label={tr('Event setup')} >{(['overview','schedule','tickets'] as const).map((part,i)=><button key={part} aria-pressed={section===part} onClick={()=>setSection(part)}><span>{i+1}</span>{tr(part==='overview'?'Overview':part==='schedule'?'When and where':'Tickets')}</button>)}</div>}
+  {section==='overview'&&publishedTicket&&<PublishedEventDetail key={item.id} branch={branch} eventId={item.id} legacyPrice={item.price_minor} currency={item.currency} stock={stock} now={now} saleStatus={saleStatus} canManage={canManage} canShare={canManage&&admissionAllowed} canScan={admissionAllowed&&!isPast} canDoor={canDoor} canReadAdmissions={canReadAdmissions} canReadSales={canReadSales} onShare={()=>showSection('share')} onScan={()=>onScan(item.id)} onDoor={()=>showSection('door')} onPromo={()=>showSection('promo')} onGuests={()=>showSection('guests')} onSales={()=>showSection('sales')} onDuplicate={()=>setEditor({item:null,duplicate:item})} onEdit={()=>showSection('edit')}/>}
+  {section==='overview'&&!publishedTicket&&<div className="v2-event-detail-columns"><div className="v2-event-detail-left">
    <article className="faji-card v2-event-capacity"><div className="overview-heading"><h2>{tr(entry&&entry.sessions>1?'Tickets · remaining sessions':'Tickets')}</h2><strong>{stock?stock.issued.toLocaleString(locale)+' / '+stock.capacity.toLocaleString(locale):endedCapacity?endedCapacity.reserved+' / '+endedCapacity.capacity:entry?.capacity!=null&&entry.reserved!=null?entry.reserved+' / '+entry.capacity:'—'}</strong></div>
     {stock&&<div className="v2-event-data-row"><span>{tr('Held')}</span><strong>{stock.held.toLocaleString(locale)}</strong></div>}{entry?.capacity!=null&&entry.reserved!=null&&<div className="overview-capacity" role="progressbar" aria-label={tr('Reserved capacity')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={entry.capacity?Math.min(100,Math.round(entry.reserved/entry.capacity*100)):0}><span style={{width:(entry.capacity?Math.min(100,entry.reserved/entry.capacity*100):0)+'%'}}/></div>}
     {canManage&&<TicketClassPrice key={item.id} branch={branch} eventId={item.id} legacyPrice={item.price_minor} currency={item.currency} referenceReview={referenceReview}/>}
@@ -74,7 +92,7 @@ export default function BusinessEvents({remote,branch,resource,slots,canManage,c
    </article>
    <div className="v2-event-detail-actions">
     {canManage&&<button className="overview-card" onClick={()=>setEditor({item})}><span><DashboardIcon name="Menu"/></span>{tr('Edit event')}</button>}
-    {canTransact&&!isPast&&<button className="overview-card v2-scan-action" onClick={()=>onScan(item.id)}><span><DashboardIcon name="QR"/></span>{tr('Scan QR')}</button>}
+    {admissionAllowed&&item.published===true&&!isPast&&<button className="overview-card v2-scan-action" onClick={()=>onScan(item.id)}><span><DashboardIcon name="QR"/></span>{tr('Scan QR')}</button>}
     {canManage&&<button className="overview-card" onClick={()=>setSection('tickets')}><span><DashboardIcon name="order"/></span>{tr('Tickets')}</button>}
    </div>
   </div>
@@ -84,6 +102,14 @@ export default function BusinessEvents({remote,branch,resource,slots,canManage,c
    <button onClick={()=>setEditor({item})}><DashboardIcon name="Menu"/>{tr('Event details')}<span aria-hidden="true">›</span></button>
    {canReadSales&&<button onClick={()=>setSection('sales')}><DashboardIcon name="Finance"/>{tr('Sales stats')}<span aria-hidden="true">›</span></button>}
   </div><button className="faji-outline v2-event-edit" onClick={()=>setEditor({item})}>{tr('Edit event')}</button>{!referenceReview&&<EventPublicLink key={[item.id,item.published,item.service_paused,canTransact].join(':')} branch={branch} eventId={item.id} eventName={item.name??''} canShare={canTransact&&item.published===true&&item.service_paused!==true}/>} {owner&&canTransact&&!referenceReview&&config.data?.starts_at&&config.data?.ends_at&&<EventDoorStaff key={item.id} branch={branch} eventId={item.id} eventStart={config.data.starts_at} eventEnd={config.data.ends_at}/>}</div>}
+  </div>}
+  {section==='share'&&publishedTicket&&canManage&&admissionAllowed&&<EventPublicLink key={item.id} branch={branch} eventId={item.id} eventName={item.name??''} canShare={item.published===true&&item.service_paused!==true}/>}
+  {section==='door'&&canDoor&&doorStart&&doorEnd&&<EventDoorStaff key={item.id} branch={branch} eventId={item.id} eventStart={doorStart} eventEnd={doorEnd} standalone/>}
+  {section==='guests'&&canReadAdmissions&&<EventAdmissions key={item.id} path={branch+'/events/'+encodeURIComponent(item.id)+'/admissions'}/>}
+  {section==='edit'&&publishedTicket&&canManage&&<div className="v2-account-links v2-ticket-edit-actions">
+   <button type="button" onClick={()=>setEditor({item})}><EventToolGlyph name="edit"/>{tr('Event details')}<EventToolGlyph name="next"/></button>
+   <button type="button" onClick={()=>showSection('schedule')}><DashboardIcon name="clock"/>{tr('When and where')}<EventToolGlyph name="next"/></button>
+   <button type="button" onClick={()=>showSection('tickets')}><DashboardIcon name="order"/>{tr('Tickets')}<EventToolGlyph name="next"/></button>
   </div>}
   {section==='sales'&&(canReadSales&&ledger?<LedgerEventEarnings key={item.id} report={ledger} bank={null} detailed initialEventId={item.id} score={score}/>:<State error="Event earnings unavailable"/>)}
   {canManage&&section==='schedule'&&<State loading={config.loading} error={config.errorStatus===404?'':config.error} retry={config.reload}><EventSchedule key={item.id+JSON.stringify(config.data)} branch={branch} item={item} config={config.data} onSaved={()=>{config.reload();remote.reload();setSection('tickets')}}/></State>}
@@ -100,7 +126,7 @@ export default function BusinessEvents({remote,branch,resource,slots,canManage,c
   </section>
  </>}
  </State>}
- {editor&&canManage&&branch&&<MenuSheet branch={branch} item={editor.item} items={resource.data??[]} initialKind="event" eventFlow canTransact={canTransact} onClose={()=>setEditor(null)} reload={(msg,id)=>{resource.reload();config.reload();remote.reload();setMessage(msg);select(id);setSection(editor.item?'overview':'schedule');setFilter(editor.item?filter:'drafts')}}/>}
+ {editor&&canManage&&branch&&<MenuSheet branch={branch} item={editor.item} duplicateFrom={editor.duplicate} items={resource.data??[]} initialKind="event" eventFlow canTransact={canTransact} onClose={()=>setEditor(null)} reload={(msg,id)=>{resource.reload();config.reload();remote.reload();setMessage(msg);select(id);setSection(editor.item?'overview':'schedule');setFilter(editor.item?filter:'drafts')}}/>}
  </div>;
 }
 

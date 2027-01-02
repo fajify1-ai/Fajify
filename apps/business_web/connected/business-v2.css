@@ -1950,3 +1950,50 @@ html:has(.business-v2.merchant-shell),body:has(.business-v2.merchant-shell){min-
 /* Published-event metadata stays within the image without widening the card. */
 .business-v2 .v2-featured-cover .v2-featured-badge{max-width:calc(100% - 28px);overflow-wrap:anywhere;text-align:right}
 .business-v2 .v2-featured-cover .v2-featured-title small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;min-width:0;max-width:100%;line-height:1.4}
+
+/* Published ticket detail: prototype card ordering, responsive hero and real admissions. */
+.business-v2 .v2-event-detail[data-section=overview][data-published-ticket=true]>.v2-event-hero{width:min(100vw,var(--v2-width));max-width:none;margin-inline:calc((100% - min(100vw,var(--v2-width)))/2);height:260px}
+.business-v2 .v2-event-detail[data-published-ticket=true] .v2-hero-back{width:40px;height:40px;background:#140b08bb;color:var(--v2-red);border:0}
+.business-v2 .v2-event-detail[data-published-ticket=true] .v2-event-hero-copy p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;line-height:1.45}
+.business-v2 .v2-ticket-event-overview{display:grid;gap:12px;min-width:0}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-sold-card{padding:18px!important;gap:12px;border-radius:18px!important}
+.business-v2 .v2-ticket-sold-card .overview-heading>strong{font-weight:600;white-space:nowrap}
+.business-v2 .v2-ticket-sold-card .overview-capacity{height:8px;margin:0}
+.business-v2 .v2-ticket-sold-card .v2-event-data-row{font-size:14px;line-height:1.45;min-width:0;gap:8px}
+.business-v2 .v2-ticket-sold-card .v2-event-data-row>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.business-v2 .v2-ticket-sold-card .v2-event-data-row>strong{flex:none;max-width:50%;overflow-wrap:anywhere}
+.business-v2 .v2-ticket-checkin-row strong[data-known=true]{color:#49cd82}
+.business-v2[data-theme=light] .v2-ticket-checkin-row strong[data-known=true]{color:#17864c}
+.business-v2 .v2-ticket-event-status{font-size:12px;color:var(--v2-muted);margin:0}
+.business-v2 .v2-event-admission-retry{min-width:28px;min-height:28px;color:var(--v2-link);background:none;border:0}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-event-actions{gap:10px}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-event-actions button{min-height:112px;padding:12px 6px!important;font-size:14px;line-height:1.3;gap:10px;border-radius:18px!important;overflow-wrap:anywhere;text-align:center}
+.business-v2 .v2-ticket-event-actions button>span{background:var(--v2-tint);border-radius:14px;color:var(--v2-red)}
+.business-v2 .v2-ticket-event-actions button.v2-scan-action>span{background:#ffffff30;color:#fff}
+.business-v2 .v2-ticket-event-actions button:disabled{opacity:.55;cursor:not-allowed}
+.business-v2 .v2-ticket-event-tool-caption{margin:4px 4px -3px;font-size:11px;font-weight:400;letter-spacing:.06em}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-event-tools{display:grid;gap:0;overflow:hidden;border-radius:18px!important}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-event-tool{display:flex;align-items:center;gap:12px;min-height:56px;width:100%;text-align:left}
+.business-v2 .v2-ticket-event-tool>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.business-v2 .v2-ticket-event-tool svg:last-child,.business-v2 .v2-ticket-edit-actions svg:last-child{margin-left:auto;color:var(--v2-muted);width:16px;height:16px}
+.business-v2.merchant-shell[data-theme] .content .v2-ticket-event-edit{display:flex;align-items:center;justify-content:center;gap:9px;min-height:50px;border:1px solid var(--v2-edge);border-radius:14px!important;background:none;font-size:15px;font-weight:600;color:var(--v2-ink);margin-top:8px}
+.business-v2 .v2-event-admissions,.business-v2 .v2-event-admissions-section{display:grid;gap:12px;min-width:0}
+.business-v2 .v2-event-admissions-section h3{font-size:16px;font-weight:700;margin:0}
+.business-v2 .v2-complimentary-note{display:grid;gap:10px;color:var(--v2-muted);font-size:13px}
+.business-v2 .v2-complimentary-note button:disabled{opacity:.55;cursor:not-allowed}
+.business-v2 .v2-event-admission-summary{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--v2-muted)}
+.business-v2 .v2-event-admission-summary strong{color:var(--v2-ink)}
+.business-v2.merchant-shell[data-theme] .content .v2-event-admission-list{padding:0!important;overflow:hidden}
+.business-v2 .v2-event-admission-row{display:flex;align-items:center;gap:10px;padding:14px;min-width:0}
+.business-v2 .v2-event-admission-row+.v2-event-admission-row{border-top:1px solid var(--v2-edge)}
+.business-v2 .v2-event-admission-avatar{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:var(--v2-tint);color:var(--v2-link);flex:none;font-size:12px;font-weight:600}
+.business-v2 .v2-event-admission-person{display:grid;gap:4px;flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px}
+.business-v2 .v2-event-admission-person small,.business-v2 .v2-event-admission-status{font-size:11px;color:var(--v2-muted)}
+.business-v2 .v2-event-admission-status{text-align:right;max-width:40%;overflow-wrap:anywhere}
+.business-v2 .v2-event-admission-status[data-redeemed=true]{color:#49cd82}
+.business-v2[data-theme=light] .v2-event-admission-status[data-redeemed=true]{color:#17864c}
+.business-v2 .v2-event-admission-pages{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.business-v2 .v2-event-admission-empty{text-align:center;color:var(--v2-muted);font-size:13px}
+.business-v2 .v2-door-standalone,.business-v2 .v2-door-standalone .v2-door-settings-body{margin-top:0}
+@media(max-width:600px){.business-v2 .v2-event-detail[data-section=overview][data-published-ticket=true]>.v2-event-hero{height:245px}.business-v2.merchant-shell[data-theme] .content .v2-ticket-event-actions button{min-height:100px;font-size:12px}}
+@media(max-width:340px){.business-v2.merchant-shell[data-theme] .content .v2-ticket-sold-card{padding:14px!important}.business-v2 .v2-ticket-event-actions button>span{width:38px;height:38px}.business-v2 .v2-ticket-sold-card .v2-event-data-row{font-size:13px}}
