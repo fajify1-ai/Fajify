@@ -12,7 +12,7 @@ export class ManagementService {
  }
  private async audit(c:PoolClient,actor:string,type:string,id:string){await c.query('INSERT INTO identity_security_events(actor_subject,event_type,details) VALUES($1,$2,$3)',[actor,type,id]);}
  private async owner(c:PoolClient,actor:string,business:string,allowManager=false){
-  const state=await this.access.state(actor);if(state.suspended)throw new ForbiddenException();
+  const state=await this.access.state(actor,c);if(state.suspended)throw new ForbiddenException();
   const roles=allowManager?['owner','manager']:['owner'];
   const found=await c.query(`SELECT 1 FROM active_businesses b JOIN resource_memberships m ON m.resource_type='business' AND m.resource_id=b.id AND m.identity_subject=$2 AND m.active AND m.role=ANY($3::varchar[]) WHERE b.id=$1 AND (b.status='approved' OR (b.status IN ('pending','rejected') AND m.role='owner')) FOR SHARE OF b,m`,[business,actor,roles]);
   if(found.rowCount!==1)throw new ForbiddenException('Approved merchant authority required');

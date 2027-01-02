@@ -15,11 +15,11 @@ export class AccessService {
   const result=await this.pool.query<{account_type:AccountType|null}>('SELECT account_type FROM account_access WHERE identity_subject=$1',[subject]);
   return result.rows[0]?.account_type??null;
  }
- async state(subject:string):Promise<AccessState>{
-  const result=await this.pool.query<{suspended:boolean;revoked_after:Date|null}>(
+ async state(subject:string,connection:Pick<Pool,'query'>=this.pool):Promise<AccessState>{
+  const result=await connection.query<{suspended:boolean;revoked_after:Date|null}>(
    'SELECT suspended,revoked_after FROM account_access WHERE identity_subject=$1',[subject]);
   if(result.rows.length){
-   const profile=await this.pool.query<{suspended:boolean}>('SELECT suspended FROM user_profiles WHERE identity_subject=$1',[subject]);
+   const profile=await connection.query<{suspended:boolean}>('SELECT suspended FROM user_profiles WHERE identity_subject=$1',[subject]);
    return {suspended:result.rows[0].suspended||profile.rows.length!==1||profile.rows[0].suspended,revokedAfter:result.rows[0].revoked_after};
   }
   // No implicitly active account via the legacy profile fallback.

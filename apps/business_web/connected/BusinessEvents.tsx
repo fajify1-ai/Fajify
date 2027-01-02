@@ -71,10 +71,11 @@ export default function BusinessEvents({remote,branch,resource,slots,canManage,c
  const canDoor=owner&&admissionAllowed&&!referenceReview&&!!doorStart&&!!doorEnd&&Number.isFinite(Date.parse(doorStart))&&Date.parse(doorEnd)>Date.parse(doorStart);
  const canReadAdmissions=publishedTicket&&canManage&&admissionAllowed;
  const showSection=(value:EventSection)=>{setSection(value);window.scrollTo(0,0)};
+ const editingDraftSchedule=!!item&&canManage&&!item.published&&section==='schedule';
  const sectionTitle:Record<EventSection,string>={overview:'Overview',schedule:'When and where',tickets:'Tickets',sales:'Sales stats',share:'Share',door:'Door staff',promo:'Promo codes',guests:'Guest list',edit:'Edit event'};
  return <div className="v2-events">
  {!branch?<p>{tr('Select a branch to manage menu items.')}</p>:
- <State loading={resource.loading||remote.loading} error={resource.error} retry={()=>{resource.reload();remote.reload()}}>
+ <State loading={resource.loading||(!editingDraftSchedule&&remote.loading)} error={resource.error} retry={()=>{resource.reload();remote.reload()}}>
  {!item&&section==='sales'&&archivedSales&&ledger?<section className="v2-event-detail" data-section="sales"><button className="v2-back" onClick={()=>setSection('overview')}>← {tr('Events')}</button><div className="v2-event-detail-title"><h2>{tr('Sales stats')}</h2></div><LedgerEventEarnings report={ledger} bank={null} detailed score={score}/></section>:item&&section==='promo'&&publishedTicket&&canManage?<BusinessPromoCodes key={item.id} branch={branch} events={resource.data??[]} referenceReview={false} onBack={()=>showSection('overview')}/>:item?<section className="v2-event-detail" data-section={section} data-published-ticket={publishedTicket||undefined}>
   {section==='overview'?<EventHero item={item} branch={branch} back={()=>open(undefined)} subtitle={publishedTicket?eventSubtitle:date(config.data?.starts_at??entry?.slot?.starts_at)} badge={heroBadge}/>:<><button type="button" className="v2-back" onClick={()=>showSection('overview')}>← {tr(publishedTicket||section==='sales'?'Back':'Events')}</button><div className="v2-event-detail-title">{section!=='sales'&&<p>{item.name}</p>}<h2>{tr(sectionTitle[section])}</h2></div></>}
   {message&&<p role="status" className="v2-event-notice">{message}</p>}
@@ -126,7 +127,7 @@ export default function BusinessEvents({remote,branch,resource,slots,canManage,c
   </section>
  </>}
  </State>}
- {editor&&canManage&&branch&&<MenuSheet branch={branch} item={editor.item} duplicateFrom={editor.duplicate} items={resource.data??[]} initialKind="event" eventFlow canTransact={canTransact} onClose={()=>setEditor(null)} reload={(msg,id)=>{resource.reload();config.reload();remote.reload();setMessage(msg);select(id);setSection(editor.item?'overview':'schedule');setFilter(editor.item?filter:'drafts')}}/>}
+ {editor&&canManage&&branch&&<MenuSheet branch={branch} item={editor.item} duplicateFrom={editor.duplicate} items={resource.data??[]} initialKind="event" eventFlow canTransact={canTransact} onClose={()=>setEditor(null)} reload={(msg,id)=>{resource.reload();if(editor.item){config.reload();remote.reload()}setMessage(msg);select(id);setSection(editor.item?'overview':'schedule');setFilter(editor.item?filter:'drafts')}}/>}
  </div>;
 }
 

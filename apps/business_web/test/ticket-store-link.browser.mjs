@@ -16,7 +16,8 @@ const rows=[
 const early={id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',name:'Early bird',priceMinor:'500000',capacity:5,held:0,issued:5,remaining:0,active:true};
 const regular={id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',name:'Regular',priceMinor:'1000000',capacity:30,held:0,issued:22,remaining:8,active:true};
 const vip={id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',name:'VIP',priceMinor:'2500000',capacity:12,held:0,issued:0,remaining:12,active:true};
-let pending=false,emptyReviews=false;
+let pending=false,emptyReviews=false,holdOtherConfig=false,blockedOtherConfig=0,releaseOtherConfig;
+const otherConfigGate=new Promise(resolve=>{releaseOtherConfig=resolve});
 const promoRows=[{id:'promo',code:'EARLY10',discountKind:'percent',discountValue:'10',expiresAt:iso(120),usageLimit:100,perPersonLimit:1,eventIds:[event],active:true,used:2,held:0},{id:'other-promo',code:'OTHER10',discountKind:'percent',discountValue:'10',expiresAt:iso(120),usageLimit:100,perPersonLimit:1,eventIds:[event2],active:true,used:0,held:0}];
 const roster=Array.from({length:27},(_,i)=>({key:'paid-'+i,name:'Paid attendee '+(i+1),ticketClassName:i<5?'Early bird':'Regular',status:i<2?'redeemed':'issued'}));
 const reviewRows=[
@@ -44,7 +45,8 @@ const api=createServer(async(req,res)=>{
   assert.equal(reqBody.id,undefined);assert.equal(reqBody.kind,'event');assert.equal(reqBody.published,false);
   assert.equal(reqBody.name,'Lagos Pool Party (copy)');assert.equal(reqBody.description,'Pool party');assert.equal(reqBody.priceMinor,1000000);
   assert.ok(!('inventory' in reqBody)&&!('slug' in reqBody)&&!('startsAt' in reqBody)&&!('ticketClasses' in reqBody));
-  rows.push({id:duplicate,name:reqBody.name,kind:'event',active:true,published:false,price_minor:String(reqBody.priceMinor),currency:'NGN',description:reqBody.description,menu_category:reqBody.category});body={id:duplicate,published:false};status=201;
+  holdOtherConfig=true;
+   rows.push({id:duplicate,name:reqBody.name,kind:'event',active:true,published:false,price_minor:String(reqBody.priceMinor),currency:'NGN',description:reqBody.description,menu_category:reqBody.category});body={id:duplicate,published:false};status=201;
  }
  else if(clean===pathBase+'/promo-codes')body={items:promoRows};
  else if(clean===pathBase+'/presentation')body={display_name:'Island Vibes',category:'Parties and nightlife',address:'Victoria Island',verified:!pending,brand_images:{cover:'/reference/v2/pod.jpg',photo1:'/reference/v2/dance.jpg'}};
@@ -64,6 +66,7 @@ const api=createServer(async(req,res)=>{
  else if(clean.endsWith('/availability')||clean.endsWith('/reservations')||clean.endsWith('/orders')||clean.endsWith('/hours')||clean.endsWith('/staff'))body=[];
  else if(clean.startsWith(pathBase+'/events/')){
   const id=clean.slice((pathBase+'/events/').length).split('/')[0],row=rows.find(r=>r.id===id);
+   if(holdOtherConfig&&req.method==='GET'&&id!==duplicate&&clean===pathBase+'/events/'+id){blockedOtherConfig++;await otherConfigGate;}
   if(!row){status=404;body={message:'Unknown event'}}
   else if(clean.endsWith('/public-link')){
    if(req.method==='PATCH'){
@@ -239,12 +242,14 @@ try{
  assert.equal(await duplicateDialog.locator('input[name="price"]').inputValue(),'10000');
  assert.equal(await duplicateDialog.locator('input[name=publish]').count(),0);
  await duplicateDialog.getByRole('button',{name:'Save draft and continue',exact:true}).click();
- await dp.locator('.v2-event-schedule input[name="start"]').waitFor();
+ await dp.locator('.v2-event-schedule input[name="start"]').waitFor({timeout:10000});
+  assert.ok(blockedOtherConfig>0,'Unrelated event configuration remains pending while draft schedule is visible');
  assert.equal(await dp.locator('.v2-event-schedule input[name="start"]').inputValue(),'');
  assert.equal(await dp.locator('.v2-event-schedule input[name="guests"]').inputValue(),'');
  assert.equal(rows.find(row=>row.id===duplicate).published,false);
  assert.equal(rows.find(row=>row.id===event).published,true);
  assert.equal(slugs.has(duplicate),false);
+  releaseOtherConfig();holdOtherConfig=false;
  await duplicateSession.context.close();
  console.log('PASS published event detail: actual paid admission summary/list/paging, promo return to same event, share and edit actions, safe duplicate draft with no inherited inventory or schedule.');
  console.log('PASS Ticketing Reviews: actual all-time rating and count, five-star rows, relative age, pagination, unavailable reply, empty state and responsive light/dark layout.');
@@ -263,4 +268,4 @@ try{
  ],'Preview operations never make purchase, save or payment requests');
  assert.equal(requests.filter(([m,p])=>m==='POST'&&p===pathBase+'/menu').length,1,'Only explicitly confirmed duplicate creates a new draft');
  console.log('PASS: Business event link customization, collision retry, copy, draft isolation, prototype ticket store reuses selected branch data, multi-tier preview read-only, responsive light and dark, pending merchants preview but cannot share.');
-}finally{await browser.close();api.closeAllConnections();await new Promise(resolve=>api.close(resolve));}
+}finally{releaseOtherConfig();holdOtherConfig=false;await browser.close();api.closeAllConnections();await new Promise(resolve=>api.close(resolve));}

@@ -48,6 +48,9 @@ export default function ConnectedRegistration(props:Props){
   if(!fields.v2&&(draft.data.step>1||Object.keys(fields).length>0)&&props.legacy)return props.legacy();
   return <Journey key={props.identity.subject} {...props} initial={draft} user={props.verificationUser} kycStatus={kycStatus}/>;
  }
+ // Unauthenticated and OTP screens have a server-supplied user (or no user).
+ // They do not need a separate browser session subscription before rendering.
+ if(!props.identity)return <Journey key={props.verificationUser?.id??'new'} {...props} initial={empty} user={props.verificationUser}/>;
  return <ClientRegistration {...props}/>;
 }
 function ClientRegistration(props:Props){
@@ -81,7 +84,7 @@ function Journey({identity,firstRegistration,light,loginHref='/business/login',d
  const [bankSaved,setBankSaved]=useState<boolean|undefined>(initialRegistration?.bankSaved);
  const [ninStatus,setNinStatus]=useState<NinStatus|undefined>(initialRegistration?.ninStatus);
  const [ninError,setNinError]=useState(false),[ninRetry,setNinRetry]=useState(0);
- const needsNin=Boolean(identity&&user?.emailVerified&&!ninStatus&&screen!=='signup'&&screen!=='code');
+ const needsNin=Boolean(identity&&user?.emailVerified&&!ninStatus&&['payout','verify','owner-id','cac','location'].includes(screen));
  useEffect(()=>{
   if(!needsNin)return;
   let active=true;setNinError(false);

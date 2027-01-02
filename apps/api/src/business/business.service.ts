@@ -24,7 +24,7 @@ export class BusinessService {
   await client.query('INSERT INTO outbox_events(event_type,payload) VALUES($1,$2)',[eventType,JSON.stringify({businessId,resourceId})]);
  }
  private async authorized(client:PoolClient,subject:string,businessId:string,roles:readonly string[],branchId?:string,allowOwnerSetup=false){
-  const state=await this.access.state(subject);
+  const state=await this.access.state(subject,client);
   if(state.suspended)throw new ForbiddenException();
   const approval=await client.query("SELECT status FROM active_businesses WHERE id=$1::uuid FOR SHARE",[businessId]);
   if(approval.rowCount!==1)throw new ForbiddenException();

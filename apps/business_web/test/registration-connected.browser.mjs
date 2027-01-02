@@ -14,7 +14,7 @@ const branchId='cccccccc-cccc-4ccc-8ccc-cccccccccccc';let noticeRead=false;
  const pendingItems=[],pendingSlots=[];const pendingEventConfig=new Map(),pendingInventory=new Map(),pendingTicketClasses=new Map(),pendingPromos=[];
  const membership=(resourceId,role,status='approved')=>({resourceType:'business',resourceId,role,status});
 let user=null,verified=false,kyc='unverified',draft={revision:0,data:{step:1,businessName:'',fields:'{}'}},applied=false,documents=[],failedUpload=false,applyCount=0,emailSends=0,failedSignout=false,sessionUnavailable=false,slowVerification=false,requireMfa=false,bankDetails=null,applicationBank=null,ninEvidence=false;
-const calls=[];
+const calls=[];let activeProof=0,proofOverlap=0;
 let feeDefaults={ticket:{commissionBps:800,version:1},reservation:{commissionBps:3000,version:1},order:{commissionBps:1000,version:1},package:{commissionBps:1000,version:1},other:{commissionBps:1000,version:1}};
 const ticketing=process.env.REGISTRATION_KIND==='tickets';
 const mobileVenue=process.env.REGISTRATION_FIXED==='false';
@@ -25,7 +25,11 @@ const api=createServer(async(req,res)=>{
  const route=new URL(req.url,'http://127.0.0.1').pathname,method=req.method;
  const auth=(req.headers.cookie??'').includes('better-auth.session_token=synthetic');
  calls.push([method,route]);
- if(slowVerification&&['/api/v1/auth/me','/api/auth/get-session','/api/v1/business/onboarding/draft/current'].includes(route))await new Promise(resolve=>setTimeout(resolve,550));
+ if(slowVerification&&['/api/v1/auth/me','/api/auth/get-session','/api/v1/business/onboarding/draft/current'].includes(route)){
+   const proof=route!=='/api/v1/business/onboarding/draft/current';
+   if(proof&&++activeProof>1)proofOverlap++;
+   try{await new Promise(resolve=>setTimeout(resolve,550));}finally{if(proof)activeProof--;}
+  }
  if(slowSelection&&(route.includes(ticketId)||route.includes(ticketBranch)))await new Promise(resolve=>setTimeout(resolve,700));
  let status=200,result;
  if(route==='/api/auth/sign-up/email'){
@@ -435,6 +439,9 @@ try{
  }
  await click('Show password');assert.equal(await loginPassword.getAttribute('type'),'text');await click('Hide password');assert.equal(await loginPassword.getAttribute('type'),'password');
  await page.setViewportSize({width:390,height:900});
+ const registrationSessionGets=[];
+ const recordRegistrationSession=request=>{if(request.method()==='GET'&&new URL(request.url()).pathname==='/api/auth/get-session')registrationSessionGets.push(1)};
+ page.on('request',recordRegistrationSession);
  await page.goto(origin+'/register');await title('Create your business account').waitFor();
  await checkFit('signup','.reg-glass');
  await page.setViewportSize({width:390,height:420});const continueButton=page.getByRole('button',{name:'Continue',exact:true});await continueButton.scrollIntoViewIfNeeded();assert.ok(await continueButton.evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;}));
@@ -464,6 +471,9 @@ try{
  assert.equal(await page.getByLabel('Password',{exact:true}).count(),0);assert.equal(await page.getByText('Authenticator code (if enabled)').count(),0);assert.equal(await page.getByRole('button',{name:'Sign out',exact:true}).count(),0);
  await click('Resend code');await page.getByText('We sent a 6-digit code to',{exact:false}).waitFor();assert.equal(await page.getByRole('button',{name:/Resend in/}).isDisabled(),true);
  await checkFit('otp sent','.reg-glass');
+ await page.waitForLoadState('networkidle');
+ assert.equal(registrationSessionGets.length,0,'Signup and OTP do not need a browser session probe');
+ page.off('request',recordRegistrationSession);
  // An active registration session must not enter settings by URL, reload or API.
  slowVerification=true;
  for(const path of ['/business/dashboard?tab=My%20account','/dashboard?tab=My%20account','/dashboard?tab=Password%20and%20security','/verification','/login','/','/account-security?experience=business']){
@@ -499,6 +509,8 @@ try{
  assert.equal(await page.getByLabel('Password',{exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Sign out',exact:true}).count(),0);
  await fill('Digit 1','000000');await click('Confirm');await page.getByText('Invalid verification code',{exact:true}).waitFor();
  await fill('Digit 1','123456');await click('Confirm');await title('What do you want to do?').waitFor();
+ await page.waitForLoadState('networkidle');
+ assert.equal(calls.filter(([method,route])=>method==='GET'&&route.endsWith('/account/kyc/nin')).length,0,'Do not fetch NIN ahead of verification');
  const rejectDashboard=async(label)=>{
   const callsBefore=calls.length;
   const result=await page.evaluate(async()=>Promise.all([
@@ -620,6 +632,8 @@ try{
   await rejectDashboard('Resumed saved registration');await noSkeleton();
  }
  await page.setViewportSize({width:390,height:900});
+ const overlapBefore=proofOverlap;slowVerification=true;await page.goto(origin+'/onboarding');await title('Your fees').waitFor();await page.waitForLoadState('networkidle');slowVerification=false;
+ assert.ok(proofOverlap>overlapBefore,'Fresh identity and session authorization reads overlap on resume');
  // An enrolled Business account follows the same safe handoff after MFA.
  requireMfa=true;await page.context().clearCookies();
  await page.goto(origin+'/login');await title('Welcome back').waitFor();await page.waitForLoadState('networkidle');
@@ -695,6 +709,8 @@ try{
   await page.setViewportSize({width:390,height:900});await click('Continue');
  }
  await title('Where should we pay you?').waitFor();await direct('Where should we pay you?');await checkLater();
+ await page.waitForLoadState('networkidle');
+ assert.ok(calls.some(([method,route])=>method==='GET'&&route.endsWith('/account/kyc/nin')),'Verify owner status when onboarding reaches payout');
  const payoutWrites=()=>calls.filter(([method,route])=>method==='PUT'&&route.endsWith('/payout-account')).length;
  const beforeSkip=payoutWrites();
  await click('Do it later');await title('Verify your business').waitFor();
