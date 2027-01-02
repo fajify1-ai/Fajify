@@ -13,7 +13,7 @@ const index = { pcm: 0, yo: 1, ig: 2, ha: 3 };
 const messages: Record<string, [string, string, string, string]> = {
     'Password and security': ['Password and safety','Ọ̀rọ̀ aṣínà àti ààbò','Okwuntughe na nchekwa','Kalmar sirri da tsaro'],
     'Tickets sold': ['Tickets wey don sell','Àwọn tikẹ́ẹ̀tì tí a ti tà','Tiketi e rerela','Tikiti da aka sayar'],
-    'Ticket categories': ['Ticket categories','Oríṣiríṣi tikẹ́ẹ̀tì','Ụdị tiketi','Nau'in tikiti'],
+    'Ticket categories': ['Ticket categories','Oríṣiríṣi tikẹ́ẹ̀tì','Ụdị tiketi',"Nau'in tikiti"],
     'Scan Tickets': ['Scan tickets','Ṣàyẹ̀wò àwọn tikẹ́ẹ̀tì','Nyochaa tiketi','Duba tikiti'],
     'Scan for {name}': ['Scan for {name}','Ṣàyẹ̀wò fún {name}','Nyochaa maka {name}','Duba na {name}'],
     'Appearance': ['Appearance','Ìrísí','Ọdịdị','Kamanni'],
